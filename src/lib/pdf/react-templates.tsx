@@ -378,6 +378,21 @@ function toTitleCase(value: string): string {
     .replace(/(^|[\s.'-])([a-z])/g, (_, boundary: string, letter: string) => boundary + letter.toUpperCase())
 }
 
+/**
+ * Sentence-cases a free-text description for display — only the first
+ * letter of the string (and of each sentence after a ". "/"! "/"? ") is
+ * capitalized, the rest left as typed. Deliberately NOT toTitleCase: that
+ * capitalizes every word, which reads wrong for a real sentence (e.g.
+ * "millete food(bhune huye chije ex,kela papad etc)" would become
+ * "Millete Food(Bhune Huye Chije Ex,Kela Papad Etc)"). Used for the
+ * category-specific work/product-description field (2026-11-29, per
+ * explicit request): "ye category ke niche field aati hai, isme bhi
+ * sentence case mein value aani chahiye".
+ */
+function toSentenceCase(value: string): string {
+  return value.replace(/(^\s*|[.!?]\s+)([a-z])/g, (_, boundary: string, letter: string) => boundary + letter.toUpperCase())
+}
+
 const INSTRUCTIONS = [
   'Please carry a printed copy of this letter during the event setup.',
   'Ensure all necessary original documents (Aadhaar Card and Category Specific Document i.e. Artisan Card / National Awardee Certificate / SHG Certificate / NGO Registration) are available for verification.',
@@ -434,7 +449,7 @@ export async function renderAllotmentLetterPdf(data: AllotmentLetterPdfData): Pr
               <DataTableRow label='Name of Applicant' value={toTitleCase(data.representativeName)} />
               <DataTableRow label="Father's Name" value={data.fatherName ? toTitleCase(data.fatherName) : '—'} />
               <DataTableRow label='Category' value={data.categoryName} />
-              <DataTableRow label={fieldLabels.workLabel} value={data.workPurpose || '—'} />
+              <DataTableRow label={fieldLabels.workLabel} value={data.workPurpose ? toSentenceCase(data.workPurpose) : '—'} />
               <DataTableRow label='Allocated Booth/Stall Number' value={data.stallNumber} />
               <DataTableRow label='WhatsApp Mobile Number' value={data.mobileNumber || '—'} />
               {data.alternateMobile && <DataTableRow label='Alternate Mobile Number' value={data.alternateMobile} />}
