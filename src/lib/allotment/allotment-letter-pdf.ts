@@ -3,6 +3,14 @@ import 'server-only'
 import { decryptAadhaar } from '@/lib/applications/aadhaar-crypto'
 import { query } from '@/lib/db/client'
 import { renderAllotmentLetterPdf } from '@/lib/pdf/react-templates'
+import { readStoredFile } from '@/lib/uploads/storage'
+
+// Every variant this document_key has been seen as across different
+// categories' own category_document_definitions rows (confirmed live,
+// 2026-11-28) — categories were set up independently over time with
+// slightly different keys/labels for the same underlying concept
+// ("a photo of the applicant's work/product"), never standardized.
+const WORK_IMAGE_DOCUMENT_KEYS = ['product_photos', 'work_product_photos', 'product_work_photos']
 
 export type AllotmentLetterRow = {
   id: number
@@ -67,6 +75,35 @@ export async function findAllotmentLetterRow(where: 'a.id = ?' | 'a.application_
   return rows[0] ?? null
 }
 
+/**
+ * The applicant's uploaded "work/product photo" (see WORK_IMAGE_DOCUMENT_KEYS
+ * above), as a data: URI ready for @react-pdf/renderer's <Image>, shown large
+ * on the allotment letter per explicit request (2026-11-28). Only an actual
+ * image upload can be embedded this way — @react-pdf/renderer's <Image> can't
+ * render a PDF, and some applicants uploaded this document as a PDF instead
+ * of a photo, so that case is silently skipped (no image shown) rather than
+ * erroring the whole letter.
+ */
+async function getWorkImageDataUri(applicationId: number): Promise<string | null> {
+  const rows = await query<Array<{ storage_path: string; mime_type: string }>>(
+    `SELECT ad.storage_path, ad.mime_type
+     FROM application_documents ad
+     JOIN category_document_definitions cdd ON cdd.id = ad.document_definition_id
+     WHERE ad.application_id = ? AND cdd.document_key IN (${WORK_IMAGE_DOCUMENT_KEYS.map(() => '?').join(', ')})
+     ORDER BY ad.created_at DESC
+     LIMIT 1`,
+    [applicationId, ...WORK_IMAGE_DOCUMENT_KEYS]
+  )
+
+  const document = rows[0]
+
+  if (!document || !document.mime_type.startsWith('image/')) return null
+
+  const buffer = await readStoredFile(document.storage_path)
+
+  return `data:${document.mime_type};base64,${buffer.toString('base64')}`
+}
+
 // `lang` param kept for call-site compatibility, but every official PDF is
 // English-only now (@react-pdf/renderer cannot shape Devanagari correctly —
 // see react-templates.tsx) — matching the already-English-by-default
@@ -77,6 +114,8 @@ export async function renderAllotmentLetterPdfResponse(row: AllotmentLetterRow, 
   // access token or an admin with the application's own permission, same
   // authenticated-context precedent as the admin detail page / Print
   // Application PDF (see decryptAadhaar's own doc comment).
+  const workImageDataUri = await getWorkImageDataUri(row.id)
+
   const buffer = await renderAllotmentLetterPdf({
     applicationNumber: row.application_number,
     organisationName: row.organisation_name,
@@ -92,7 +131,8 @@ export async function renderAllotmentLetterPdfResponse(row: AllotmentLetterRow, 
     aadhaarNumber: decryptAadhaar(row.aadhaar_ciphertext),
     allotmentAmountPaise: row.allotment_amount_paise,
     allotmentPaidAt: row.allotment_paid_at,
-    allotmentPaymentId: row.allotment_payment_id
+    allotmentPaymentId: row.allotment_payment_id,
+    workImageDataUri
   })
 
   return new Response(new Uint8Array(buffer), {

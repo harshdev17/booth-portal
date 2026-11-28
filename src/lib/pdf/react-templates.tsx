@@ -321,6 +321,9 @@ export type AllotmentLetterPdfData = {
   allotmentAmountPaise?: number | null
   allotmentPaidAt?: string | null
   allotmentPaymentId?: string | null
+
+  /** Applicant's uploaded work/product photo, as a ready-to-render data: URI — null when none was uploaded or it was uploaded as a PDF (not embeddable here). */
+  workImageDataUri?: string | null
 }
 
 const DataTableRow = ({ label, value, last }: { label: string; value: string; last?: boolean }) => (
@@ -333,6 +336,21 @@ const DataTableRow = ({ label, value, last }: { label: string; value: string; la
     </View>
   </View>
 )
+
+/**
+ * Title-cases a name for display — "savitri" -> "Savitri", "manju patel" ->
+ * "Manju Patel", "ZUBAIR AHMAD" -> "Zubair Ahmad". Applicant-entered name
+ * fields arrive in whatever case the applicant typed them (confirmed live,
+ * 2026-11-28: a real allotment letter showed "savitri" / "manju patel" /
+ * "pundlik" verbatim) — this normalizes every word's casing independent of
+ * how it was typed, rather than only touching the string's first letter
+ * (which would leave "manju patel" as "Manju patel").
+ */
+function toTitleCase(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/(^|[\s.'-])([a-z])/g, (_, boundary: string, letter: string) => boundary + letter.toUpperCase())
+}
 
 const INSTRUCTIONS = [
   'Please carry a printed copy of this letter during the event setup.',
@@ -364,7 +382,7 @@ export async function renderAllotmentLetterPdf(data: AllotmentLetterPdfData): Pr
 
         <View style={{ marginBottom: 12 }}>
           <Text style={{ fontSize: 9.5, fontWeight: 700 }}>To,</Text>
-          <Text style={{ fontSize: 10, fontWeight: 700, marginTop: 2 }}>{data.representativeName}</Text>
+          <Text style={{ fontSize: 10, fontWeight: 700, marginTop: 2 }}>{toTitleCase(data.representativeName)}</Text>
           {data.mobileNumber && <Text style={{ fontSize: 9 }}>WhatsApp Mobile Number: {data.mobileNumber}</Text>}
         </View>
 
@@ -383,11 +401,11 @@ export async function renderAllotmentLetterPdf(data: AllotmentLetterPdfData): Pr
 
         <View style={styles.dataTable}>
           <DataTableRow label='Registration Number (IGM-2026)' value={data.applicationNumber} />
-          {data.organisationName && <DataTableRow label='Organisation / Firm Name' value={data.organisationName} />}
-          <DataTableRow label='Applicant Name' value={data.representativeName} />
-          <DataTableRow label="Father's Name" value={data.fatherName || '—'} />
+          {data.organisationName && <DataTableRow label='Organisation / Firm Name' value={toTitleCase(data.organisationName)} />}
+          <DataTableRow label='Name of Applicant' value={toTitleCase(data.representativeName)} />
+          <DataTableRow label="Father's Name" value={data.fatherName ? toTitleCase(data.fatherName) : '—'} />
           <DataTableRow label='Category' value={data.categoryName} />
-          <DataTableRow label='Work Category' value={data.workPurpose || '—'} />
+          <DataTableRow label='Type of Work' value={data.workPurpose || '—'} />
           <DataTableRow label='Allocated Booth/Stall Number' value={data.stallNumber} />
           <DataTableRow label='WhatsApp Mobile Number' value={data.mobileNumber || '—'} />
           <DataTableRow label='Aadhaar Number' value={data.aadhaarNumber ?? '—'} last />
@@ -404,6 +422,12 @@ export async function renderAllotmentLetterPdf(data: AllotmentLetterPdfData): Pr
           )}
           {data.allotmentPaymentId && <DataTableRow label='Payment ID' value={data.allotmentPaymentId} last />}
         </View>
+
+        {data.workImageDataUri && (
+          <View wrap={false} style={{ marginBottom: 10, alignItems: 'center' }}>
+            <Image src={data.workImageDataUri} style={{ width: 300, height: 300, objectFit: 'contain', borderWidth: 1, borderColor: '#000' }} />
+          </View>
+        )}
 
         <Text style={{ fontSize: 10, fontWeight: 700, marginBottom: 6 }}>Important Instructions:</Text>
         <View style={styles.bulletList}>
