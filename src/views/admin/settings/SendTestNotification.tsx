@@ -24,7 +24,8 @@ const CATEGORY_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'stall_interchanged', label: 'Stall Interchanged' },
   { value: 'reminder', label: 'Reminder' },
   { value: 'auction_fee_activation', label: 'Auction Participation Fee (Draw)' },
-  { value: 'auction_final_payment', label: 'Auction Final Payment' }
+  { value: 'auction_final_payment', label: 'Auction Final Payment' },
+  { value: 'allotment_letter_released', label: 'Allotment Letter Released' }
 ]
 
 const initialState: SendTestMessageState = {}

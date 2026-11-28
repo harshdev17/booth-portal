@@ -19,6 +19,7 @@ export type NotificationCategory =
   | 'reminder'
   | 'auction_fee_activation'
   | 'auction_final_payment'
+  | 'allotment_letter_released'
 
 export type SendTemplateMessageInput = {
   category: NotificationCategory

@@ -385,6 +385,28 @@ export function buildEmailContent(
         link: statusUrl
       }
       break
+    case 'allotment_letter_released':
+      // params: [name, appNo, stallNumber, link] — matches the WhatsApp
+      // template's templateParams order (see
+      // releaseAllotmentLettersInBulk()/the single-application release
+      // route). `third` here is the stall number.
+      c = {
+        subject: `Allotment Letter Released – Application ${appNo}`,
+        en: [
+          `Dear ${name},`,
+          `Your official Allotment Letter for International Geeta Jayanti Mahotsav 2026 has been released.`,
+          `Application Number: ${appNo}${third ? ` | Allotted Stall: ${third}` : ''}`,
+          'To download your Allotment Letter, click the link below.'
+        ],
+        hi: [
+          `प्रिय ${name},`,
+          'अंतर्राष्ट्रीय गीता जयंती महोत्सव 2026 हेतु आपका आधिकारिक आबंटन पत्र (Allotment Letter) जारी कर दिया गया है।',
+          `आवेदन संख्या: ${appNo}${third ? ` | आवंटित स्टॉल: ${third}` : ''}`,
+          'अपना आबंटन पत्र डाउनलोड करने हेतु नीचे दिए गए लिंक पर क्लिक करें।'
+        ],
+        link: allotmentLetterUrl ?? statusUrl
+      }
+      break
     default:
       return null
   }
@@ -418,6 +440,7 @@ export function buildEmailContent(
   if (
     category === 'direct_allotment_confirmed' ||
     category === 'stall_interchanged' ||
+    category === 'allotment_letter_released' ||
     (category === 'status_update' && typeof third === 'string' && third.toLowerCase() === 'allotted')
   ) {
     buttonLabel = 'Download Allotment Letter / आवंटन पत्र डाउनलोड करें'

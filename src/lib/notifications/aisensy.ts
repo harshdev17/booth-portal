@@ -41,7 +41,8 @@ const CAMPAIGN_ENV_VAR: Record<NotificationCategory, string> = {
   stall_interchanged: 'AISENSY_CAMPAIGN_STALL_INTERCHANGED',
   reminder: 'AISENSY_CAMPAIGN_REMINDER',
   auction_fee_activation: 'AISENSY_CAMPAIGN_AUCTION_FEE_ACTIVATION',
-  auction_final_payment: 'AISENSY_CAMPAIGN_AUCTION_FINAL_PAYMENT'
+  auction_final_payment: 'AISENSY_CAMPAIGN_AUCTION_FINAL_PAYMENT',
+  allotment_letter_released: 'AISENSY_CAMPAIGN_ALLOTMENT_LETTER_RELEASED'
 }
 
 function getCampaignName(category: NotificationCategory): string | null {
@@ -111,6 +112,19 @@ function getCampaignName(category: NotificationCategory): string | null {
     return (
       process.env.AISENSY_CAMPAIGN_STALL_INTERCHANGED ||
       process.env.AISENSY_CAMPAIGN_DIRECT_ALLOTMENT_CONFIRMED ||
+      process.env.AISENSY_CAMPAIGN_STATUS_UPDATE ||
+      null
+    )
+  }
+
+  if (category === 'allotment_letter_released') {
+    // Falls back to Status Update (a generic "your application status
+    // changed, check the link" template) until
+    // AISENSY_CAMPAIGN_ALLOTMENT_LETTER_RELEASED's own dedicated template
+    // (see the wording drafted 2026-11-28 in .ai/CHANGELOG.md) is submitted
+    // and approved in the AiSensy dashboard.
+    return (
+      process.env.AISENSY_CAMPAIGN_ALLOTMENT_LETTER_RELEASED ||
       process.env.AISENSY_CAMPAIGN_STATUS_UPDATE ||
       null
     )
