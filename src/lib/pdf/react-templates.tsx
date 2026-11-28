@@ -452,8 +452,11 @@ export async function renderAllotmentLetterPdf(data: AllotmentLetterPdfData): Pr
             splits a View across a page boundary by default, which was
             cutting the Important Notice box and/or the Arrangement Contact
             block in half between pages instead of moving the whole thing to
-            the next page together. */}
-        <View wrap={false} style={{ marginTop: 4, marginBottom: 10, borderWidth: 1, borderColor: '#000', borderRadius: 4, padding: 8 }}>
+            the next page together. `break` on this one forces it (and
+            Arrangement Contact right after it) onto their own page 3,
+            separate from the work/product photo's page 2, per explicit
+            request (2026-11-28). */}
+        <View break wrap={false} style={{ marginTop: 4, marginBottom: 10, borderWidth: 1, borderColor: '#000', borderRadius: 4, padding: 8 }}>
           <Image
             src={`data:image/png;base64,${getImportantNoticeHeadingHiBase64()}`}
             style={{ height: 11, width: (128.77 / 28) * 11, marginBottom: 2 }}
