@@ -423,12 +423,6 @@ export async function renderAllotmentLetterPdf(data: AllotmentLetterPdfData): Pr
           {data.allotmentPaymentId && <DataTableRow label='Payment ID' value={data.allotmentPaymentId} last />}
         </View>
 
-        {data.workImageDataUri && (
-          <View wrap={false} style={{ marginBottom: 10, alignItems: 'center' }}>
-            <Image src={data.workImageDataUri} style={{ width: 300, height: 300, objectFit: 'contain', borderWidth: 1, borderColor: '#000' }} />
-          </View>
-        )}
-
         <Text style={{ fontSize: 10, fontWeight: 700, marginBottom: 6 }}>Important Instructions:</Text>
         <View style={styles.bulletList}>
           {INSTRUCTIONS.map((item, i) => (
@@ -438,6 +432,21 @@ export async function renderAllotmentLetterPdf(data: AllotmentLetterPdfData): Pr
             </View>
           ))}
         </View>
+
+        {/* Own page (2026-11-28, per explicit request): "important
+            instruction 1st page pe kar de, 2nd page pe only image aur upar
+            kuch header/desc" — `break` forces a new page before this View
+            rather than letting the image flow onto whatever space was left
+            at the bottom of page 1. */}
+        {data.workImageDataUri && (
+          <View break style={{ alignItems: 'center' }}>
+            <Text style={{ fontSize: 10, fontWeight: 700, marginBottom: 4 }}>Work / Product Sample</Text>
+            <Text style={{ fontSize: 8.5, color: '#555', marginBottom: 10, textAlign: 'center' }}>
+              Photograph submitted by the applicant with their application.
+            </Text>
+            <Image src={data.workImageDataUri} style={{ width: 350, height: 350, objectFit: 'contain', borderWidth: 1, borderColor: '#000' }} />
+          </View>
+        )}
 
         {/* wrap={false} on both blocks (2026-11-28 fix): @react-pdf/renderer
             splits a View across a page boundary by default, which was
