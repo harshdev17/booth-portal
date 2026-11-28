@@ -6,14 +6,22 @@ import { requirePermission } from '@/lib/rbac/authorize'
 import { logServerError } from '@/lib/security/error-log'
 
 const schema = z.object({
-  categoryId: z.number().int().positive().nullable()
+  categoryId: z.number().int().positive().nullable(),
+
+  // Present only for a per-row selection release — omitted entirely for
+  // the "Release all N" bulk action, which re-derives its own full
+  // eligible set server-side instead of trusting a client-sent id list for
+  // that path.
+  applicationIds: z.array(z.number().int().positive()).optional()
 })
 
 /**
- * Admin: how many applications would be released right now (preview count,
- * for the "Release Allotment Letters" settings page) — same eligibility
- * query the POST action itself uses, so the number shown is always exactly
- * what pressing the button will do.
+ * Admin: the actual list of releasable applications (not just a count) —
+ * for the "Release Allotment Letters" settings page's table + per-row
+ * checkboxes, per explicit request (2026-11-29): "applications bhi show
+ * kar de, kisi ek ko bhi akele release kar pau". Same eligibility query the
+ * POST action itself uses, so this list is always exactly what pressing
+ * "Release all" would act on.
  */
 export async function GET(request: Request) {
   try {
@@ -28,7 +36,16 @@ export async function GET(request: Request) {
 
     const applications = await listReleasableApplications(categoryId)
 
-    return NextResponse.json({ count: applications.length })
+    return NextResponse.json({
+      count: applications.length,
+      applications: applications.map(a => ({
+        id: a.id,
+        applicationNumber: a.application_number,
+        representativeName: a.representative_name,
+        stallNumber: a.stall_number,
+        categoryName: a.category_name
+      }))
+    })
   } catch (error) {
     logServerError('api.admin.applications.release-allotment-letters.get', error)
 
@@ -56,7 +73,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid request.' }, { status: 400 })
     }
 
-    const result = await releaseAllotmentLettersInBulk(parsed.data.categoryId, session.userId, session.role.key)
+    const result = await releaseAllotmentLettersInBulk(
+      parsed.data.categoryId,
+      session.userId,
+      session.role.key,
+      parsed.data.applicationIds
+    )
 
     return NextResponse.json({
       success: true,

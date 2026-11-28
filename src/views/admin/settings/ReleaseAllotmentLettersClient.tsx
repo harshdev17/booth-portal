@@ -7,6 +7,7 @@ import { AlertCircleIcon, CheckCircle2Icon, Loader2Icon, SendIcon } from 'lucide
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -16,14 +17,24 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 const ALL = '__all__'
 
+type ReleasableApplication = {
+  id: number
+  applicationNumber: string
+  representativeName: string
+  stallNumber: string
+  categoryName: string
+}
+
 const ReleaseAllotmentLettersClient = ({ categories }: { categories: Array<{ id: number; name: string }> }) => {
   const [categoryId, setCategoryId] = useState(ALL)
-  const [count, setCount] = useState<number | null>(null)
-  const [isCounting, setIsCounting] = useState(true)
-  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [applications, setApplications] = useState<ReleasableApplication[]>([])
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
+  const [isLoading, setIsLoading] = useState(true)
+  const [pendingAction, setPendingAction] = useState<{ ids?: number[]; label: string } | null>(null)
   const [isReleasing, setIsReleasing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
@@ -31,8 +42,8 @@ const ReleaseAllotmentLettersClient = ({ categories }: { categories: Array<{ id:
   useEffect(() => {
     let cancelled = false
 
-    const loadCount = async () => {
-      setIsCounting(true)
+    const loadApplications = async () => {
+      setIsLoading(true)
       setError(null)
 
       const qs = categoryId !== ALL ? `?categoryId=${encodeURIComponent(categoryId)}` : ''
@@ -43,16 +54,20 @@ const ReleaseAllotmentLettersClient = ({ categories }: { categories: Array<{ id:
 
         if (cancelled) return
 
-        if (typeof data.count === 'number') setCount(data.count)
-        else setError(data.error ?? 'Failed to load the count.')
+        if (Array.isArray(data.applications)) {
+          setApplications(data.applications)
+          setSelectedIds(new Set())
+        } else {
+          setError(data.error ?? 'Failed to load applications.')
+        }
       } catch {
         if (!cancelled) setError('Could not reach the server.')
       } finally {
-        if (!cancelled) setIsCounting(false)
+        if (!cancelled) setIsLoading(false)
       }
     }
 
-    loadCount()
+    loadApplications()
 
     return () => {
       cancelled = true
@@ -61,7 +76,22 @@ const ReleaseAllotmentLettersClient = ({ categories }: { categories: Array<{ id:
 
   const selectedCategoryName = categoryId === ALL ? 'All Categories' : (categories.find(c => String(c.id) === categoryId)?.name ?? '')
 
-  const handleRelease = async () => {
+  const toggleOne = (id: number, checked: boolean) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev)
+
+      if (checked) next.add(id)
+      else next.delete(id)
+
+      return next
+    })
+  }
+
+  const toggleAll = (checked: boolean) => {
+    setSelectedIds(checked ? new Set(applications.map(a => a.id)) : new Set())
+  }
+
+  const runRelease = async (ids: number[] | undefined) => {
     setIsReleasing(true)
     setError(null)
     setSuccessMessage(null)
@@ -70,7 +100,10 @@ const ReleaseAllotmentLettersClient = ({ categories }: { categories: Array<{ id:
       const response = await fetch('/api/admin/applications/release-allotment-letters', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ categoryId: categoryId === ALL ? null : Number(categoryId) })
+        body: JSON.stringify({
+          categoryId: categoryId === ALL ? null : Number(categoryId),
+          ...(ids ? { applicationIds: ids } : {})
+        })
       })
 
       const data = await response.json()
@@ -82,14 +115,20 @@ const ReleaseAllotmentLettersClient = ({ categories }: { categories: Array<{ id:
       }
 
       setSuccessMessage(data.message)
-      setCount(0)
-      setConfirmOpen(false)
+
+      const releasedIds = ids ?? applications.map(a => a.id)
+
+      setApplications(prev => prev.filter(a => !releasedIds.includes(a.id)))
+      setSelectedIds(new Set())
+      setPendingAction(null)
     } catch {
       setError('Could not reach the server. Please try again.')
     } finally {
       setIsReleasing(false)
     }
   }
+
+  const selectedCount = selectedIds.size
 
   return (
     <div className='flex flex-col gap-6'>
@@ -111,8 +150,8 @@ const ReleaseAllotmentLettersClient = ({ categories }: { categories: Array<{ id:
         <CardHeader>
           <CardTitle className='text-base'>Release</CardTitle>
           <CardDescription>
-            Choose a category, or leave it on &ldquo;All Categories&rdquo; to release every eligible application at
-            once.
+            Choose a category, or leave it on &ldquo;All Categories&rdquo; — then release every application listed
+            below, or select just the ones you want.
           </CardDescription>
         </CardHeader>
         <CardContent className='flex flex-col gap-4'>
@@ -133,48 +172,110 @@ const ReleaseAllotmentLettersClient = ({ categories }: { categories: Array<{ id:
             </Select>
           </div>
 
-          <div className='rounded-lg border border-border/60 bg-muted/30 p-4'>
-            {isCounting ? (
-              <p className='flex items-center gap-2 text-sm text-muted-foreground'>
-                <Loader2Icon className='size-4 animate-spin' /> Counting eligible applications…
-              </p>
-            ) : (
-              <p className='text-sm text-slate-700'>
-                <span className='text-lg font-bold text-[#0c2847]'>{count ?? 0}</span>{' '}
-                {count === 1 ? 'application is' : 'applications are'} allotted but don&apos;t have their letter
-                released yet, for <span className='font-semibold'>{selectedCategoryName}</span>.
-              </p>
-            )}
+          <div className='flex flex-wrap items-center gap-2'>
+            <Button
+              type='button'
+              disabled={isLoading || isReleasing || applications.length === 0}
+              onClick={() =>
+                setPendingAction({
+                  ids: undefined,
+                  label: `all ${applications.length} application${applications.length === 1 ? '' : 's'}`
+                })
+              }
+            >
+              <SendIcon className='size-4' />
+              Release All ({applications.length})
+            </Button>
+            <Button
+              type='button'
+              variant='outline'
+              disabled={isLoading || isReleasing || selectedCount === 0}
+              onClick={() =>
+                setPendingAction({
+                  ids: Array.from(selectedIds),
+                  label: `${selectedCount} selected application${selectedCount === 1 ? '' : 's'}`
+                })
+              }
+            >
+              <SendIcon className='size-4' />
+              Release Selected ({selectedCount})
+            </Button>
           </div>
 
-          <Button
-            type='button'
-            className='w-fit'
-            disabled={isCounting || isReleasing || !count}
-            onClick={() => setConfirmOpen(true)}
-          >
-            <SendIcon className='size-4' />
-            Release {count ?? 0} Allotment Letter{count === 1 ? '' : 's'}
-          </Button>
+          {isLoading ? (
+            <p className='flex items-center gap-2 text-sm text-muted-foreground'>
+              <Loader2Icon className='size-4 animate-spin' /> Loading applications…
+            </p>
+          ) : applications.length === 0 ? (
+            <p className='rounded-lg border border-border/60 bg-muted/30 p-4 text-sm text-muted-foreground'>
+              No applications are waiting on their allotment letter in <span className='font-semibold'>{selectedCategoryName}</span>.
+            </p>
+          ) : (
+            <div className='overflow-x-auto rounded-lg border'>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableCell className='w-10'>
+                      <Checkbox
+                        checked={selectedCount > 0 && selectedCount === applications.length}
+                        onCheckedChange={checked => toggleAll(Boolean(checked))}
+                      />
+                    </TableCell>
+                    <TableHead>Application No.</TableHead>
+                    <TableHead>Applicant</TableHead>
+                    <TableHead>Stall</TableHead>
+                    <TableHead>Category</TableHead>
+                    <TableHead className='text-right'>Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {applications.map(app => (
+                    <TableRow key={app.id}>
+                      <TableCell>
+                        <Checkbox
+                          checked={selectedIds.has(app.id)}
+                          onCheckedChange={checked => toggleOne(app.id, Boolean(checked))}
+                        />
+                      </TableCell>
+                      <TableCell className='font-mono text-xs font-semibold'>{app.applicationNumber}</TableCell>
+                      <TableCell>{app.representativeName}</TableCell>
+                      <TableCell className='font-mono'>{app.stallNumber}</TableCell>
+                      <TableCell className='text-sm text-muted-foreground'>{app.categoryName}</TableCell>
+                      <TableCell className='text-right'>
+                        <Button
+                          type='button'
+                          size='sm'
+                          variant='outline'
+                          disabled={isReleasing}
+                          onClick={() => setPendingAction({ ids: [app.id], label: `${app.applicationNumber}` })}
+                        >
+                          Release
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      <Dialog open={confirmOpen} onOpenChange={open => !isReleasing && setConfirmOpen(open)}>
+      <Dialog open={pendingAction !== null} onOpenChange={open => !isReleasing && !open && setPendingAction(null)}>
         <DialogContent className='sm:max-w-md'>
           <DialogHeader>
-            <DialogTitle>Release Allotment Letters</DialogTitle>
+            <DialogTitle>Release Allotment Letter{pendingAction?.ids?.length === 1 ? '' : 's'}</DialogTitle>
             <DialogDescription>
-              This will release the allotment letter for <strong>{count}</strong>{' '}
-              {count === 1 ? 'application' : 'applications'} in <strong>{selectedCategoryName}</strong> and send each
+              This will release the allotment letter for <strong>{pendingAction?.label}</strong> and send each
               applicant a WhatsApp/email notification with their download link. This cannot be undone for those
               applications.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button type='button' variant='outline' onClick={() => setConfirmOpen(false)} disabled={isReleasing}>
+            <Button type='button' variant='outline' onClick={() => setPendingAction(null)} disabled={isReleasing}>
               Cancel
             </Button>
-            <Button type='button' onClick={handleRelease} disabled={isReleasing}>
+            <Button type='button' onClick={() => runRelease(pendingAction?.ids)} disabled={isReleasing}>
               {isReleasing && <Loader2Icon className='size-4 animate-spin' />}
               Confirm Release
             </Button>

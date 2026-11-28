@@ -46,21 +46,32 @@ export async function listReleasableApplications(categoryId: number | null): Pro
 }
 
 /**
- * Releases every eligible application's allotment letter (optionally scoped
- * to one category) and notifies each applicant via WhatsApp/email — the
- * global "Release Allotment Letters" admin action
- * (/admin/settings/allotment-letters), per explicit request (2026-11-29):
- * "cat wise bhi ho sakta hai ya sabke saath bhi ... jo msgs add hue hain vo
- * bhi update ho jaaye isi button se". Already-released applications are
- * silently excluded (never re-released or re-notified) by
- * listReleasableApplications() itself.
+ * Releases a set of eligible applications' allotment letters and notifies
+ * each applicant via WhatsApp/email — the global "Release Allotment
+ * Letters" admin action (/admin/settings/allotment-letters), per explicit
+ * request (2026-11-29): "cat wise bhi ho sakta hai ya sabke saath bhi ...
+ * jo msgs add hue hain vo bhi update ho jaaye isi button se", later
+ * extended to "kisi ek ko bhi akele release kar pau" — individual
+ * selection from the same list.
+ *
+ * `applicationIds: undefined` releases every eligible application in
+ * `categoryId` (or every category, if that's also null) — the "Release N"
+ * bulk button. `applicationIds: [...]` releases exactly those ids instead
+ * (still filtered through listReleasableApplications, so an id that's
+ * already released, has no stall, or doesn't match the category filter is
+ * silently excluded rather than erroring) — the per-row checkbox selection.
+ * Already-released applications are never re-released or re-notified.
  */
 export async function releaseAllotmentLettersInBulk(
   categoryId: number | null,
   actorUserId: number,
-  actorRoleKey: string
+  actorRoleKey: string,
+  applicationIds?: number[]
 ): Promise<{ releasedCount: number }> {
-  const applications = await listReleasableApplications(categoryId)
+  const eligible = await listReleasableApplications(categoryId)
+
+  const applications =
+    applicationIds === undefined ? eligible : eligible.filter(a => applicationIds.includes(a.id))
 
   if (applications.length === 0) {
     return { releasedCount: 0 }
