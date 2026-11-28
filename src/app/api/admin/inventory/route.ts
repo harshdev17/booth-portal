@@ -97,21 +97,27 @@ export async function POST(request: Request) {
       if (!allotteeName) {
         return NextResponse.json({ error: 'Organisation / Allottee name is mandatory.' }, { status: 400 })
       }
+
       if (!fatherName) {
         return NextResponse.json({ error: "Father's / Husband's name is mandatory." }, { status: 400 })
       }
+
       if (!aadhaarNumber || !/^\d{12}$/.test(aadhaarNumber)) {
         return NextResponse.json({ error: 'A valid 12-digit Aadhaar number is mandatory.' }, { status: 400 })
       }
+
       if (!address) {
         return NextResponse.json({ error: 'Complete postal address is mandatory.' }, { status: 400 })
       }
+
       if (!mobileNumber || mobileNumber.length !== 10) {
         return NextResponse.json({ error: 'A valid 10-digit mobile number is mandatory.' }, { status: 400 })
       }
+
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return NextResponse.json({ error: 'A valid email address is mandatory.' }, { status: 400 })
       }
+
       if (!workPurpose) {
         return NextResponse.json({ error: 'Purpose of stall / activity is mandatory.' }, { status: 400 })
       }
@@ -259,6 +265,7 @@ export async function POST(request: Request) {
           } catch (err: unknown) {
             const isDup =
               typeof err === 'object' && err !== null && 'code' in err && (err as { code: string }).code === 'ER_DUP_ENTRY'
+
             if (!isDup || attempt === 4) throw err
           }
         }
@@ -365,6 +372,8 @@ export async function POST(request: Request) {
         direction,
         emdAmountPaise: categoryAllotmentPaise || null,
         status: shopStatus,
+        directAllotmentId: created.allotmentId,
+        applicationId: created.applicationId,
         applicationNumber: created.applicationNumber,
         isDirectAllotment: true,
         createdAt: new Date().toISOString()

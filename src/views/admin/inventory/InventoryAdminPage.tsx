@@ -259,7 +259,9 @@ export default async function InventoryAdminPage() {
        ) latest_cancel_audit ON latest_cancel_audit.entity_id = CAST(su.id AS CHAR)
        ORDER BY su.stall_number ASC`
     ),
-    query<Array<{ name: string }>>(`SELECT name FROM categories WHERE status != 'archived' ORDER BY display_order ASC`),
+    query<Array<{ name: string; status: string }>>(
+      `SELECT name, status FROM categories WHERE status != 'archived' ORDER BY display_order ASC`
+    ),
     canViewLogs
       ? query<InventoryLogRow[]>(
           `SELECT al.id, al.action, u.full_name AS actor_name, al.new_value, al.previous_value, al.created_at
@@ -407,6 +409,7 @@ export default async function InventoryAdminPage() {
             canManage={canManage}
             canSendReminder={canSendReminder}
             categoryNames={categories.map(c => c.name)}
+            draftCategoryNames={categories.filter(c => c.status === 'draft').map(c => c.name)}
             directions={directionBreakdown.map(([direction]) => direction)}
             simplifiedTabs={simplifiedTabs}
           />

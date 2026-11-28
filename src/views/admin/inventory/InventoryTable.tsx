@@ -26,7 +26,9 @@ import {
   PrinterIcon,
   StoreIcon,
   Trash2Icon,
-  UserPlusIcon
+  UploadIcon,
+  UserPlusIcon,
+  XIcon
 } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -225,6 +227,7 @@ const InventoryTable = ({
   canManage,
   canSendReminder = false,
   categoryNames,
+  draftCategoryNames = [],
   directions,
   simplifiedTabs = false
 }: {
@@ -244,6 +247,19 @@ const InventoryTable = ({
    */
   canSendReminder?: boolean
   categoryNames: string[]
+
+  /**
+   * Names of categories with status='draft' — auto-created on the fly from
+   * this same dialog, never given a real public apply form (see the
+   * categoryIsPublic comment on ShopUnitRowData above). Direct Allotment's
+   * optional supporting-document uploads only make sense for this case per
+   * explicit request (2026-11-28): "ye only un cat ke liye jo custom rahe,
+   * jinka koi form nahi banaya tha humne" — a category with a real apply
+   * form already collects its own category-specific documents through the
+   * normal application_documents flow, so this is additive only for the
+   * ad-hoc case that has nothing.
+   */
+  draftCategoryNames?: string[]
   directions: string[]
 
   /**
@@ -365,6 +381,21 @@ const InventoryTable = ({
   const [addForm, setAddForm] = useState<AddStallFormState>(EMPTY_ADD_FORM)
   const [addSubmitting, setAddSubmitting] = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
+
+  // Optional supporting documents for Direct Allotment — only shown for a
+  // custom/draft category with no real public apply form (see the
+  // draftCategoryNames prop comment above). Kept as plain File state rather
+  // than inside addForm since the submission itself only needs to switch to
+  // multipart/form-data when at least one of these is actually attached.
+  const [addDirectAllotmentDocs, setAddDirectAllotmentDocs] = useState<[File | null, File | null, File | null]>([
+    null,
+    null,
+    null
+  ])
+
+  const addFormTargetsDraftCategory =
+    addForm.categoryMode === 'new' ||
+    (addForm.categoryMode === 'existing' && draftCategoryNames.includes(addForm.categoryName))
 
   const [editingRow, setEditingRow] = useState<ShopUnitRowData | null>(null)
   const [editForm, setEditForm] = useState<StallFormState>(EMPTY_FORM)
@@ -1300,7 +1331,38 @@ const InventoryTable = ({
         setAvailableCategories(prev => [...prev, finalCategory].sort())
       }
 
+      // Upload any attached supporting documents against the just-created
+      // direct allotment — fire sequentially (not Promise.all) so a failure
+      // on one doesn't race ahead of the others' error reporting. The stall
+      // itself is already created at this point regardless of outcome here,
+      // so a failed upload is surfaced but doesn't roll back the allotment.
+      if (body.directAllotmentId) {
+        const attachedDocs = addDirectAllotmentDocs.filter((f): f is File => f !== null)
+
+        for (const file of attachedDocs) {
+          try {
+            const docFormData = new FormData()
+
+            docFormData.set('file', file)
+
+            const docResponse = await fetch(`/api/admin/inventory/direct-allotments/${body.directAllotmentId}/documents`, {
+              method: 'POST',
+              body: docFormData
+            })
+
+            if (!docResponse.ok) {
+              const docBody = await docResponse.json().catch(() => ({}))
+
+              setAddError(`Stall created, but "${file.name}" failed to upload: ${docBody.error ?? 'unknown error'}`)
+            }
+          } catch {
+            setAddError(`Stall created, but "${file.name}" failed to upload (network error).`)
+          }
+        }
+      }
+
       setAddForm(EMPTY_ADD_FORM)
+      setAddDirectAllotmentDocs([null, null, null])
       setAddOpen(false)
     } catch {
       setAddError('Could not reach the server. Please try again.')
@@ -2158,6 +2220,7 @@ const InventoryTable = ({
 
                   if (!open) {
                     setAddForm(EMPTY_ADD_FORM)
+                    setAddDirectAllotmentDocs([null, null, null])
                     setAddError(null)
                   }
                 }}
@@ -2433,6 +2496,73 @@ const InventoryTable = ({
                               placeholder='e.g. Allotted as per DC Office Order #412'
                             />
                           </div>
+
+                          {/* Only for a custom/draft category with no real public
+                              apply form (see draftCategoryNames prop comment) —
+                              per explicit request (2026-11-28): "ye only un cat
+                              ke liye jo custom rahe, jinka koi form nahi banaya
+                              tha humne". A category with a real apply form
+                              already collects its own documents through the
+                              normal application flow. */}
+                          {addFormTargetsDraftCategory && (
+                            <div className='grid gap-1.5'>
+                              <Label className='text-xs font-semibold'>Supporting Documents (optional, up to 3)</Label>
+                              <div className='grid sm:grid-cols-3 gap-2'>
+                                {([0, 1, 2] as const).map(slot => {
+                                  const file = addDirectAllotmentDocs[slot]
+
+                                  return (
+                                    <div key={slot} className='flex flex-col gap-1'>
+                                      <label
+                                        htmlFor={`add-doc-${slot}`}
+                                        className='flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-slate-300 px-2 text-xs font-medium text-muted-foreground hover:bg-muted/40'
+                                      >
+                                        <UploadIcon className='size-3.5' />
+                                        <span className='truncate'>{file ? file.name : `Document ${slot + 1}`}</span>
+                                      </label>
+                                      <input
+                                        id={`add-doc-${slot}`}
+                                        type='file'
+                                        accept='application/pdf,image/jpeg,image/png'
+                                        className='hidden'
+                                        onChange={e => {
+                                          const nextFile = e.target.files?.[0] ?? null
+
+                                          setAddDirectAllotmentDocs(prev => {
+                                            const next = [...prev] as typeof prev
+
+                                            next[slot] = nextFile
+
+                                            return next
+                                          })
+                                        }}
+                                      />
+                                      {file && (
+                                        <button
+                                          type='button'
+                                          onClick={() =>
+                                            setAddDirectAllotmentDocs(prev => {
+                                              const next = [...prev] as typeof prev
+
+                                              next[slot] = null
+
+                                              return next
+                                            })
+                                          }
+                                          className='flex items-center gap-1 self-start text-[11px] text-destructive hover:underline'
+                                        >
+                                          <XIcon className='size-3' /> Remove
+                                        </button>
+                                      )}
+                                    </div>
+                                  )
+                                })}
+                              </div>
+                              <p className='text-[11px] text-muted-foreground'>
+                                PDF, JPG, or PNG, up to 15 MB each — e.g. ID proof, authorization letter, photo.
+                              </p>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

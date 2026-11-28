@@ -62,6 +62,7 @@ const ACTION_LABELS: Record<string, string> = {
   'category.pdf_uploaded': 'Category "View Details" PDF uploaded',
   'category.pdf_removed': 'Category "View Details" PDF removed',
   'auction_payment_settings.updated': 'Auction Payment page settings updated',
+  'direct_allotment.document_uploaded': 'Direct allotment supporting document uploaded',
   'notice.created': 'Notice created',
   'notice.deleted': 'Notice deleted',
   'notice.updated': 'Notice updated',
