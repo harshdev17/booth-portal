@@ -316,6 +316,7 @@ export type AllotmentLetterPdfData = {
   stallNumber: string
   stallDirection?: string | null
   mobileNumber?: string | null
+  alternateMobile?: string | null
   email?: string | null
   address?: string | null
   aadhaarNumber?: string | null
@@ -436,6 +437,7 @@ export async function renderAllotmentLetterPdf(data: AllotmentLetterPdfData): Pr
               <DataTableRow label={fieldLabels.workLabel} value={data.workPurpose || '—'} />
               <DataTableRow label='Allocated Booth/Stall Number' value={data.stallNumber} />
               <DataTableRow label='WhatsApp Mobile Number' value={data.mobileNumber || '—'} />
+              {data.alternateMobile && <DataTableRow label='Alternate Mobile Number' value={data.alternateMobile} />}
               <DataTableRow label='Aadhaar Number' value={data.aadhaarNumber ?? '—'} last />
             </View>
           )
