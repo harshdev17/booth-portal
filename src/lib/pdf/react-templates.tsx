@@ -318,12 +318,6 @@ export type AllotmentLetterPdfData = {
   email?: string | null
   address?: string | null
   aadhaarNumber?: string | null
-  allotmentAmountPaise?: number | null
-  allotmentPaidAt?: string | null
-  allotmentPaymentId?: string | null
-
-  /** Applicant's uploaded work/product photo, as a ready-to-render data: URI — null when none was uploaded or it was uploaded as a PDF (not embeddable here). */
-  workImageDataUri?: string | null
 }
 
 const DataTableRow = ({ label, value, last }: { label: string; value: string; last?: boolean }) => (
@@ -371,9 +365,6 @@ const INSTRUCTIONS = [
  * why (@react-pdf/renderer has no Indic-script shaping engine).
  */
 export async function renderAllotmentLetterPdf(data: AllotmentLetterPdfData): Promise<Buffer> {
-  const isPaid = (data.allotmentAmountPaise ?? 0) > 0
-  const feeLabel = isPaid ? formatRupees(data.allotmentAmountPaise!) : 'Exempt / Free'
-
   return renderToBuffer(
     <Document title={`Allotment-${data.applicationNumber}`}>
       <Page size='A4' style={styles.page}>
@@ -411,18 +402,6 @@ export async function renderAllotmentLetterPdf(data: AllotmentLetterPdfData): Pr
           <DataTableRow label='Aadhaar Number' value={data.aadhaarNumber ?? '—'} last />
         </View>
 
-        <View style={styles.dataTable}>
-          <DataTableRow label='Stall Allotment Fee' value={feeLabel} last={!data.allotmentPaidAt && !data.allotmentPaymentId} />
-          {data.allotmentPaidAt && (
-            <DataTableRow
-              label='Paid At'
-              value={new Date(data.allotmentPaidAt).toLocaleString('en-IN')}
-              last={!data.allotmentPaymentId}
-            />
-          )}
-          {data.allotmentPaymentId && <DataTableRow label='Payment ID' value={data.allotmentPaymentId} last />}
-        </View>
-
         <Text style={{ fontSize: 10, fontWeight: 700, marginBottom: 6 }}>Important Instructions:</Text>
         <View style={styles.bulletList}>
           {INSTRUCTIONS.map((item, i) => (
@@ -432,21 +411,6 @@ export async function renderAllotmentLetterPdf(data: AllotmentLetterPdfData): Pr
             </View>
           ))}
         </View>
-
-        {/* Own page (2026-11-28, per explicit request): "important
-            instruction 1st page pe kar de, 2nd page pe only image aur upar
-            kuch header/desc" — `break` forces a new page before this View
-            rather than letting the image flow onto whatever space was left
-            at the bottom of page 1. */}
-        {data.workImageDataUri && (
-          <View break style={{ alignItems: 'center' }}>
-            <Text style={{ fontSize: 10, fontWeight: 700, marginBottom: 4, alignSelf: 'flex-start' }}>Work / Product Sample</Text>
-            <Text style={{ fontSize: 8.5, color: '#555', marginBottom: 10, alignSelf: 'flex-start' }}>
-              Photograph submitted by the applicant with their application.
-            </Text>
-            <Image src={data.workImageDataUri} style={{ width: 440, height: 440, objectFit: 'contain', borderWidth: 1, borderColor: '#000' }} />
-          </View>
-        )}
 
         {/* wrap={false} on both blocks (2026-11-28 fix): @react-pdf/renderer
             splits a View across a page boundary by default, which was
