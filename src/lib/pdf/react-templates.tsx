@@ -440,11 +440,11 @@ export async function renderAllotmentLetterPdf(data: AllotmentLetterPdfData): Pr
             at the bottom of page 1. */}
         {data.workImageDataUri && (
           <View break style={{ alignItems: 'center' }}>
-            <Text style={{ fontSize: 10, fontWeight: 700, marginBottom: 4 }}>Work / Product Sample</Text>
-            <Text style={{ fontSize: 8.5, color: '#555', marginBottom: 10, textAlign: 'center' }}>
+            <Text style={{ fontSize: 10, fontWeight: 700, marginBottom: 4, alignSelf: 'flex-start' }}>Work / Product Sample</Text>
+            <Text style={{ fontSize: 8.5, color: '#555', marginBottom: 10, alignSelf: 'flex-start' }}>
               Photograph submitted by the applicant with their application.
             </Text>
-            <Image src={data.workImageDataUri} style={{ width: 350, height: 350, objectFit: 'contain', borderWidth: 1, borderColor: '#000' }} />
+            <Image src={data.workImageDataUri} style={{ width: 440, height: 440, objectFit: 'contain', borderWidth: 1, borderColor: '#000' }} />
           </View>
         )}
 
