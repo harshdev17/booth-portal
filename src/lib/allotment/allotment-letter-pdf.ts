@@ -21,6 +21,7 @@ export type AllotmentLetterRow = {
   status: string
   category_name: string
   category_name_hi: string | null
+  category_slug: string
   stall_number: string | null
   stall_direction: string | null
   allotment_amount_paise: number | null
@@ -41,7 +42,7 @@ export async function findAllotmentLetterRow(where: 'a.id = ?' | 'a.application_
     `SELECT a.id, a.application_number, a.access_token_hash, a.organisation_name, a.representative_name, a.father_name,
             a.mobile_number, a.email, a.address, a.aadhaar_last4, a.aadhaar_ciphertext, a.work_purpose,
             a.submitted_at, a.status, a.allotment_letter_released_at,
-            c.name AS category_name, c.name_hi AS category_name_hi,
+            c.name AS category_name, c.name_hi AS category_name_hi, c.slug AS category_slug,
             COALESCE(su.stall_number, da_su.stall_number) AS stall_number,
             COALESCE(su.direction, da_su.direction) AS stall_direction,
             COALESCE(p.amount_paise, da.payment_amount_paise) AS allotment_amount_paise,
@@ -83,6 +84,7 @@ export async function renderAllotmentLetterPdfResponse(row: AllotmentLetterRow, 
     representativeName: row.representative_name,
     fatherName: row.father_name,
     categoryName: row.category_name,
+    categorySlug: row.category_slug,
     workPurpose: row.work_purpose,
     stallNumber: row.stall_number as string,
     stallDirection: row.stall_direction,

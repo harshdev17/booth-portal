@@ -311,6 +311,7 @@ export type AllotmentLetterPdfData = {
   fatherName?: string | null
   organisationName?: string | null
   categoryName: string
+  categorySlug?: string | null
   workPurpose?: string | null
   stallNumber: string
   stallDirection?: string | null
@@ -319,6 +320,36 @@ export type AllotmentLetterPdfData = {
   address?: string | null
   aadhaarNumber?: string | null
 }
+
+/**
+ * Per-category field labels for the "organisation name" and "type of work"
+ * rows (2026-11-28, per explicit request) — each category's own apply form
+ * calls these two concepts something different (a "Social Organization
+ * Name" for NGOs, an "SHG Name" for SARAS, no organisation concept at all
+ * for National Awardees/Artisan Card Holders, etc.), so one fixed label
+ * ("Organisation / Firm Name" / "Type of Work") was wrong for most
+ * categories. `organisationLabel: null` means this category has no
+ * organisation-name concept at all — its row is omitted entirely, same as
+ * when organisationName itself is blank. A category slug missing from this
+ * map (e.g. Other Category, Special Invitee, the two external-apply
+ * categories) falls back to the original generic labels.
+ */
+const CATEGORY_FIELD_LABELS: Record<string, { organisationLabel: string | null; workLabel: string }> = {
+  'ngos-social-organizations': { organisationLabel: 'Social Organization Name', workLabel: 'Type of Work' },
+  'refreshment-stalls': { organisationLabel: 'Business / Firm Name', workLabel: 'Type of Work' },
+  'sweets-special-items': {
+    organisationLabel: 'Business / Firm Name',
+    workLabel: 'Description of Sweets / Special Food Items Sold'
+  },
+  'self-help-groups': { organisationLabel: 'SHG Name', workLabel: 'Type of Work' },
+  'artisan-card-holders': { organisationLabel: null, workLabel: 'Description of Products Made' },
+  'national-awardees': { organisationLabel: null, workLabel: 'Work Description' },
+  'wooden-craft-carpets': { organisationLabel: 'Business / Firm Name', workLabel: 'Purpose of Work' },
+  'govt-departments': { organisationLabel: null, workLabel: 'Public Service Details' },
+  'brand-promotions': { organisationLabel: 'Business / Firm Name', workLabel: 'Product / Service Category' }
+}
+
+const DEFAULT_FIELD_LABELS = { organisationLabel: 'Organisation / Firm Name', workLabel: 'Type of Work' }
 
 const DataTableRow = ({ label, value, last }: { label: string; value: string; last?: boolean }) => (
   <View style={last ? styles.dataTableRowLast : styles.dataTableRow}>
@@ -390,17 +421,25 @@ export async function renderAllotmentLetterPdf(data: AllotmentLetterPdfData): Pr
           International Geeta Jayanti Mahotsav 2026.
         </Text>
 
-        <View style={styles.dataTable}>
-          <DataTableRow label='Registration Number (IGM-2026)' value={data.applicationNumber} />
-          {data.organisationName && <DataTableRow label='Organisation / Firm Name' value={toTitleCase(data.organisationName)} />}
-          <DataTableRow label='Name of Applicant' value={toTitleCase(data.representativeName)} />
-          <DataTableRow label="Father's Name" value={data.fatherName ? toTitleCase(data.fatherName) : '—'} />
-          <DataTableRow label='Category' value={data.categoryName} />
-          <DataTableRow label='Type of Work' value={data.workPurpose || '—'} />
-          <DataTableRow label='Allocated Booth/Stall Number' value={data.stallNumber} />
-          <DataTableRow label='WhatsApp Mobile Number' value={data.mobileNumber || '—'} />
-          <DataTableRow label='Aadhaar Number' value={data.aadhaarNumber ?? '—'} last />
-        </View>
+        {(() => {
+          const fieldLabels = (data.categorySlug && CATEGORY_FIELD_LABELS[data.categorySlug]) || DEFAULT_FIELD_LABELS
+
+          return (
+            <View style={styles.dataTable}>
+              <DataTableRow label='Registration Number (IGM-2026)' value={data.applicationNumber} />
+              {data.organisationName && fieldLabels.organisationLabel && (
+                <DataTableRow label={fieldLabels.organisationLabel} value={toTitleCase(data.organisationName)} />
+              )}
+              <DataTableRow label='Name of Applicant' value={toTitleCase(data.representativeName)} />
+              <DataTableRow label="Father's Name" value={data.fatherName ? toTitleCase(data.fatherName) : '—'} />
+              <DataTableRow label='Category' value={data.categoryName} />
+              <DataTableRow label={fieldLabels.workLabel} value={data.workPurpose || '—'} />
+              <DataTableRow label='Allocated Booth/Stall Number' value={data.stallNumber} />
+              <DataTableRow label='WhatsApp Mobile Number' value={data.mobileNumber || '—'} />
+              <DataTableRow label='Aadhaar Number' value={data.aadhaarNumber ?? '—'} last />
+            </View>
+          )
+        })()}
 
         <Text style={{ fontSize: 10, fontWeight: 700, marginBottom: 6 }}>Important Instructions:</Text>
         <View style={styles.bulletList}>
