@@ -37,15 +37,21 @@ const styles = StyleSheet.create({
   letterhead: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 14,
     borderBottomWidth: 2,
     borderBottomColor: '#000',
-    paddingBottom: 10,
-    marginBottom: 14
+    paddingBottom: 12,
+    marginBottom: 16
   },
-  logo: { width: 36, height: 36 },
-  letterheadTitle: { fontSize: 13, fontWeight: 700 },
-  letterheadSubtitle: { fontSize: 8, marginTop: 2, color: '#444' },
+
+  // Enlarged from 36x36 (2026-11-29, per explicit request) — WhatsApp
+  // generates its document-attachment thumbnail from the PDF's own first
+  // page, which it doesn't let an app control directly; making the
+  // letterhead logo bigger and more prominent is the one lever available to
+  // make that auto-generated preview look more recognizable/less blank.
+  logo: { width: 60, height: 60 },
+  letterheadTitle: { fontSize: 15, fontWeight: 700 },
+  letterheadSubtitle: { fontSize: 9, marginTop: 3, color: '#444' },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
   titleHeading: { fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 700 },
   badge: { fontSize: 8, fontWeight: 700, borderWidth: 1, borderColor: '#000', borderRadius: 10, paddingVertical: 3, paddingHorizontal: 8 },
