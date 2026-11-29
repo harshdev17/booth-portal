@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto'
 import { logAudit } from '@/lib/audit/log'
 import { query } from '@/lib/db/client'
 import { sendNotification } from '@/lib/notifications/service'
+import { logServerError } from '@/lib/security/error-log'
 
 /**
  * 32 bytes of entropy, base64url-encoded — same construction as
@@ -109,12 +110,25 @@ export async function releaseAllotmentLettersInBulk(
   // One public token per application, generated fresh here — never reused
   // across a re-release, since an already-released application is excluded
   // from `applications` above and so never reaches this point twice.
+  //
+  // A single CASE-based UPDATE, not one query per application run in
+  // parallel (as this previously did via Promise.all) — that fired one
+  // simultaneous connection request per application, which exhausted the
+  // pool's queueLimit (50, see lib/db/client.ts) on a release batch large
+  // enough to overlap with the rest of the site's normal traffic,
+  // confirmed live, 2026-11-29: "Queue limit reached" thrown before
+  // sendNotification() was ever reached, silently swallowed by this
+  // function's own best-effort .catch() further down — the release itself
+  // (allotment_letter_released_at) had already committed by that point, so
+  // it looked like a successful release that simply never notified anyone.
   const tokensById = new Map(ids.map(id => [id, generateAllotmentLetterPublicToken()]))
 
-  await Promise.all(
-    ids.map(id =>
-      query(`UPDATE applications SET allotment_letter_public_token = ? WHERE id = ?`, [tokensById.get(id), id])
-    )
+  const caseClause = ids.map(() => 'WHEN ? THEN ?').join(' ')
+  const caseParams = ids.flatMap(id => [id, tokensById.get(id)])
+
+  await query(
+    `UPDATE applications SET allotment_letter_public_token = CASE id ${caseClause} END WHERE id IN (${ids.map(() => '?').join(', ')})`,
+    [...caseParams, ...ids]
   )
 
   await logAudit({
@@ -156,11 +170,14 @@ export async function releaseAllotmentLettersInBulk(
         ...(publicPdfUrl
           ? { media: { url: publicPdfUrl, filename: `Allotment-${app.application_number}.pdf` } }
           : {})
-      }).catch(() => {
+      }).catch(error => {
         // Best-effort — a release that already succeeded (status set) must
         // never be reported as failed just because one applicant's
         // notification didn't go out; the admin UI can't usefully retry a
-        // per-applicant send failure anyway. Not re-thrown.
+        // per-applicant send failure anyway. Not re-thrown, but logged —
+        // this used to be silently swallowed entirely, which hid the real
+        // "Queue limit reached" bug above (confirmed live, 2026-11-29).
+        logServerError('allotment.release-allotment-letters.notify', error, { applicationId: app.id })
       })
     }
   }
