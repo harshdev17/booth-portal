@@ -1,8 +1,24 @@
 import 'server-only'
 
+import { randomBytes } from 'node:crypto'
+
 import { logAudit } from '@/lib/audit/log'
 import { query } from '@/lib/db/client'
 import { sendNotification } from '@/lib/notifications/service'
+
+/**
+ * 32 bytes of entropy, base64url-encoded — same construction as
+ * generateAccessToken() (lib/applications/access-token.ts), but stored in
+ * plaintext (not hashed): this token must appear directly in a URL for a
+ * third party (AiSensy) to fetch with no auth header at all, so there is
+ * nothing to verify against a hash — the token itself IS the bearer
+ * credential, same principle as any long randomly-generated share link.
+ * Set once per application and never rotated (confirmed with the admin:
+ * "hamesha valid rahe", not expiring).
+ */
+function generateAllotmentLetterPublicToken(): string {
+  return randomBytes(32).toString('base64url')
+}
 
 export type ReleasableApplicationRow = {
   id: number
@@ -20,13 +36,24 @@ export type ReleasableApplicationRow = {
  * has a real allotted stall (draw or direct) and hasn't been released yet.
  * Shared by the admin "Release Allotment Letters" page's preview count and
  * the actual release action, so the two can never show a different set.
- * `categoryId: null` means every category.
+ * `categoryId: null` means every category. `onlyIds`, when given, narrows
+ * the query to just those application ids (still re-checking every other
+ * eligibility condition) — used by releaseAllotmentLettersInBulk() for a
+ * per-selection/single-application release, so that path never has to
+ * fetch every eligible application portal-wide just to filter down to one.
  */
-export async function listReleasableApplications(categoryId: number | null): Promise<ReleasableApplicationRow[]> {
+export async function listReleasableApplications(
+  categoryId: number | null,
+  onlyIds?: number[]
+): Promise<ReleasableApplicationRow[]> {
   const params: Array<number> = []
   const categoryClause = categoryId !== null ? 'AND a.category_id = ?' : ''
 
   if (categoryId !== null) params.push(categoryId)
+
+  const idsClause = onlyIds && onlyIds.length > 0 ? `AND a.id IN (${onlyIds.map(() => '?').join(', ')})` : ''
+
+  if (onlyIds && onlyIds.length > 0) params.push(...onlyIds)
 
   return query<ReleasableApplicationRow[]>(
     `SELECT a.id, a.application_number, a.representative_name, a.mobile_number, a.email,
@@ -40,6 +67,7 @@ export async function listReleasableApplications(categoryId: number | null): Pro
      WHERE a.allotment_letter_released_at IS NULL
        AND COALESCE(su.stall_number, da_su.stall_number) IS NOT NULL
        ${categoryClause}
+       ${idsClause}
      ORDER BY a.id ASC`,
     params
   )
@@ -68,10 +96,7 @@ export async function releaseAllotmentLettersInBulk(
   actorRoleKey: string,
   applicationIds?: number[]
 ): Promise<{ releasedCount: number }> {
-  const eligible = await listReleasableApplications(categoryId)
-
-  const applications =
-    applicationIds === undefined ? eligible : eligible.filter(a => applicationIds.includes(a.id))
+  const applications = await listReleasableApplications(categoryId, applicationIds)
 
   if (applications.length === 0) {
     return { releasedCount: 0 }
@@ -80,6 +105,17 @@ export async function releaseAllotmentLettersInBulk(
   const ids = applications.map(a => a.id)
 
   await query(`UPDATE applications SET allotment_letter_released_at = NOW() WHERE id IN (${ids.map(() => '?').join(', ')})`, ids)
+
+  // One public token per application, generated fresh here — never reused
+  // across a re-release, since an already-released application is excluded
+  // from `applications` above and so never reaches this point twice.
+  const tokensById = new Map(ids.map(id => [id, generateAllotmentLetterPublicToken()]))
+
+  await Promise.all(
+    ids.map(id =>
+      query(`UPDATE applications SET allotment_letter_public_token = ? WHERE id = ?`, [tokensById.get(id), id])
+    )
+  )
 
   await logAudit({
     actorUserId,
@@ -107,6 +143,8 @@ export async function releaseAllotmentLettersInBulk(
     for (let app = queue.shift(); app; app = queue.shift()) {
       const destination = app.mobile_number.startsWith('+') ? app.mobile_number : `+91${app.mobile_number}`
       const letterLink = baseUrl ? `${baseUrl}/allotment-letter?appNo=${encodeURIComponent(app.application_number)}` : ''
+      const publicToken = tokensById.get(app.id)
+      const publicPdfUrl = baseUrl && publicToken ? `${baseUrl}/api/public/allotment-letter/${publicToken}/pdf` : null
 
       await sendNotification({
         category: 'allotment_letter_released',
@@ -114,7 +152,10 @@ export async function releaseAllotmentLettersInBulk(
         userName: app.representative_name,
         templateParams: [app.representative_name, app.application_number, app.stall_number, letterLink],
         applicationId: app.id,
-        email: app.email
+        email: app.email,
+        ...(publicPdfUrl
+          ? { media: { url: publicPdfUrl, filename: `Allotment-${app.application_number}.pdf` } }
+          : {})
       }).catch(() => {
         // Best-effort — a release that already succeeded (status set) must
         // never be reported as failed just because one applicant's

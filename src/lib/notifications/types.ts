@@ -46,6 +46,17 @@ export type SendTemplateMessageInput = {
    * an interactive button should leave this undefined.
    */
   buttonParam?: string
+
+  /**
+   * A document attachment (e.g. the Allotment Letter PDF) for a template
+   * with a Document Header component — AiSensy/Meta fetch the file
+   * themselves from this URL at send time, which must be reachable with no
+   * auth header (see /api/public/allotment-letter/[token]/pdf). Added
+   * 2026-11-29 per explicit request to share the letter itself, not just a
+   * download link, via WhatsApp. `filename` is what WhatsApp shows as the
+   * attachment's name to the recipient.
+   */
+  media?: { url: string; filename: string }
 }
 
 export type SendTemplateMessageResult =

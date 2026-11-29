@@ -31,6 +31,7 @@ export type AllotmentLetterRow = {
   allotment_paid_at: string | null
   allotment_payment_id: string | null
   allotment_letter_released_at: string | null
+  allotment_letter_public_token: string | null
 }
 
 /**
@@ -88,11 +89,14 @@ async function getCategoryWorkDescription(applicationId: number, categoryId: num
  * into showing different fields/content for the same stall.
  * `where` must be a fixed, caller-controlled fragment (never user input).
  */
-export async function findAllotmentLetterRow(where: 'a.id = ?' | 'a.application_number = ?', value: number | string) {
+export async function findAllotmentLetterRow(
+  where: 'a.id = ?' | 'a.application_number = ?' | 'a.allotment_letter_public_token = ?',
+  value: number | string
+) {
   const rows = await query<AllotmentLetterRow[]>(
     `SELECT a.id, a.application_number, a.access_token_hash, a.organisation_name, a.representative_name, a.father_name,
             a.mobile_number, a.alternate_mobile, a.email, a.address, a.aadhaar_last4, a.aadhaar_ciphertext, a.work_purpose,
-            a.submitted_at, a.status, a.allotment_letter_released_at,
+            a.submitted_at, a.status, a.allotment_letter_released_at, a.allotment_letter_public_token,
             c.id AS category_id, c.name AS category_name, c.name_hi AS category_name_hi, c.slug AS category_slug,
             COALESCE(su.stall_number, da_su.stall_number) AS stall_number,
             COALESCE(su.direction, da_su.direction) AS stall_direction,

@@ -163,6 +163,7 @@ export class AiSensyNotificationService implements NotificationService {
           destination: cleanDestination,
           userName: input.userName,
           templateParams: input.templateParams,
+          ...(input.media ? { media: { url: input.media.url, filename: input.media.filename } } : {}),
           ...(input.buttonParam
             ? {
                 buttons: [
