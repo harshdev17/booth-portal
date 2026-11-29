@@ -117,16 +117,20 @@ const CategoryCard = ({ category }: { category: CategoryCardData }) => {
     : (getCategoryGuideline(category.slug)?.selectionMethod?.[languageKey] ??
       SELECTION_METHOD_LABEL[category.selectionMethod][languageKey])
 
-  const allotmentNote = lang === 'hi' ? category.allotmentAmountNoteHi ?? category.allotmentAmountNote : category.allotmentAmountNote
+  const allotmentNote = lang === 'hi'
+    ? (category.allotmentAmountNoteHi?.trim() || category.allotmentAmountNote?.trim() || null)
+    : (category.allotmentAmountNote?.trim() || category.allotmentAmountNoteHi?.trim() || null)
 
   const allotmentText =
-    category.allotmentAmountPaise !== null
-      ? category.allotmentAmountPaise === 0
-        ? lang === 'hi'
-          ? 'निःशुल्क बूथ/स्टॉल'
-          : 'Free Booth/Stall'
-        : `${formatRupees(category.allotmentAmountPaise)}${lang === 'hi' ? ' (जीएसटी सहित)' : ' (including GST)'}`
-      : (allotmentNote ?? (lang === 'hi' ? 'शीघ्र घोषित की जाएगी' : 'To be announced'))
+    allotmentNote
+      ? allotmentNote
+      : category.allotmentAmountPaise !== null
+        ? category.allotmentAmountPaise === 0
+          ? lang === 'hi'
+            ? 'निःशुल्क बूथ/स्टॉल'
+            : 'Free Booth/Stall'
+          : `${formatRupees(category.allotmentAmountPaise)}${lang === 'hi' ? ' (जीएसटी सहित)' : ' (including GST)'}`
+        : (lang === 'hi' ? 'शीघ्र घोषित की जाएगी' : 'To be announced')
 
   // "(including GST)"/"(Non-Refundable)" are appended to every actual fee
   // amount shown — the displayed figure already includes GST, and the fee is
@@ -216,10 +220,10 @@ const CategoryCard = ({ category }: { category: CategoryCardData }) => {
           count can't predict that, since the same character count wraps to
           2 lines for some categories and 4+ for others depending on word
           lengths and script. */}
-      {category.description && (
+      {(category.description || category.descriptionHi) && (
         <CategoryCardDescription
           slug={category.slug}
-          text={lang === 'hi' && category.descriptionHi ? category.descriptionHi : category.description}
+          text={(lang === 'hi' ? (category.descriptionHi || category.description) : (category.description || category.descriptionHi)) ?? ''}
           readMoreLabel={lang === 'hi' ? 'और पढ़ें' : 'Read more'}
         />
       )}
@@ -316,7 +320,7 @@ const CategoryCardDescription = ({ slug, text, readMoreLabel }: { slug: string; 
 
   return (
     <div className='mb-5'>
-      <p ref={ref} className='line-clamp-3 text-sm leading-relaxed text-[#556980]'>
+      <p ref={ref} className='line-clamp-3 text-sm leading-relaxed text-[#556980] whitespace-pre-line'>
         {text}
       </p>
       {isTruncated && (
@@ -347,7 +351,17 @@ const AllotmentAmountValue = ({ text }: { text: string }) => {
   const bulletItems = lines.filter(line => /^[•*]/.test(line.trim())).map(line => line.trim().replace(/^[•*]\s*/, ''))
 
   if (bulletItems.length === 0) {
-    return <dd className='text-base font-bold text-[#072448]'>{text}</dd>
+    if (lines.length > 1) {
+      return (
+        <dd className='space-y-1 text-sm font-bold text-[#072448]'>
+          {lines.map((l, idx) => (
+            <p key={idx} className='text-sm font-bold text-[#072448] leading-snug'>{l.trim()}</p>
+          ))}
+        </dd>
+      )
+    }
+
+    return <dd className='text-base font-bold text-[#072448] whitespace-pre-line'>{text}</dd>
   }
 
   const plainLines = lines.filter(line => !/^[•*]/.test(line.trim()))

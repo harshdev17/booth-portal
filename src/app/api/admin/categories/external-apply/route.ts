@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
+import { revalidatePath } from 'next/cache'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 
@@ -9,6 +10,7 @@ import { requirePermission } from '@/lib/rbac/authorize'
 import { logServerError } from '@/lib/security/error-log'
 import { detectFileType } from '@/lib/uploads/file-signature'
 import { storeFile } from '@/lib/uploads/storage'
+import { clearHomeDataCache } from '@/views/public/home'
 
 // Public-facing document (any site visitor may view it without logging in),
 // served through /api/category-documents/[key] — same R2-prefix-plus-
@@ -97,6 +99,11 @@ export async function PATCH(request: Request) {
       entityId: String(categoryId),
       newValue: { externalApplyUrl, totalBooths, lastDate }
     })
+
+    clearHomeDataCache()
+    revalidatePath('/')
+    revalidatePath('/categories/[slug]', 'page')
+    revalidatePath('/apply/[category]', 'page')
 
     return NextResponse.json({ success: true })
   } catch (error) {
@@ -191,6 +198,11 @@ export async function DELETE(request: Request) {
       entityType: 'category',
       entityId: String(categoryId)
     })
+
+    clearHomeDataCache()
+    revalidatePath('/')
+    revalidatePath('/categories/[slug]', 'page')
+    revalidatePath('/apply/[category]', 'page')
 
     return NextResponse.json({ success: true })
   } catch (error) {

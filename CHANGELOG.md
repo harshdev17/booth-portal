@@ -22,6 +22,12 @@ All notable changes to this portal will be documented in this file.
   - Added row-level preview table in the validation step.
 
 ### Fixed
+- **Category Card Custom Allotment Note & Multi-line Rendering (`src/components/public/CategoryCard.tsx`, `src/views/public/category-detail/index.tsx`, `src/views/public/home/index.tsx`, `src/app/api/admin/categories/content/route.ts`, `src/app/api/admin/categories/external-apply/route.ts`)**:
+  - **Bug**: On the public homepage `CategoryCard` and `/categories/[slug]` detail page, custom `Allotment Amount Note` (e.g. Jyotisar SARAS Mela with 30 free SARAS stalls & 20 stalls @ ₹2,000) was ignored. Because `category.allotmentAmountPaise !== null` evaluated to true (DB stores `0` paise), it unconditionally printed hardcoded "निःशुल्क बूथ/स्टॉल" / "Free Booth/Stall". Additionally, multi-line descriptions and notes collapsed into a single run-on sentence.
+  - **Fix**:
+    1. Prioritized `allotment_amount_note` / `allotment_amount_note_hi`: if an admin enters a custom note, it is rendered immediately instead of defaulting to numeric paise.
+    2. Added clean multi-line paragraph rendering and `whitespace-pre-line` to both `CategoryCard` and `CategoryDetail`.
+    3. Added cache invalidation via `clearHomeDataCache()` and `revalidatePath('/')` so category updates from admin reflect instantly on the public website.
 - **Suppressed Redundant Generic Status Update on Allotment (`src/lib/draw/draw-service.ts`, `src/lib/allotment/declare-result.ts`)**:
   - **Bug**: Draw and Declare Result previously called `notifyApplicationStatusChange`, dispatching a generic `gita_mahotsav_status_update` ("Your status has been updated") before or instead of the proper allotment campaign.
   - **Fix**: Removed generic status change notification; both draw and declare-result now route directly and exclusively to either `gita_mahotsav_draw_payment_dyhmi` (for fee-bearing categories) or `zero_fee_allotment` (for zero-fee categories).

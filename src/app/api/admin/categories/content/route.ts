@@ -1,3 +1,4 @@
+import { revalidatePath } from 'next/cache'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 
@@ -5,6 +6,7 @@ import { logAudit } from '@/lib/audit/log'
 import { query } from '@/lib/db/client'
 import { requirePermission } from '@/lib/rbac/authorize'
 import { logServerError } from '@/lib/security/error-log'
+import { clearHomeDataCache } from '@/views/public/home'
 
 // All nullable/optional since any of these can legitimately be blank (e.g.
 // a category with no separate allotment-amount note, or Hindi fields not
@@ -93,6 +95,11 @@ export async function PATCH(request: Request) {
         showOnHomepage
       }
     })
+
+    clearHomeDataCache()
+    revalidatePath('/')
+    revalidatePath('/categories/[slug]', 'page')
+    revalidatePath('/apply/[category]', 'page')
 
     return NextResponse.json({ success: true, message: `Content for "${name}" updated successfully.` })
   } catch (error) {

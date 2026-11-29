@@ -88,7 +88,18 @@ const CategoryDetail = ({
           <dt className='mb-1 text-sm font-bold tracking-wide text-[var(--kdb-muted)] uppercase'>
             {lang === 'hi' ? 'बूथ/स्टॉल आबंटन राशि' : 'Booth/Stall Allotment Amount'}
           </dt>
-          {category.allotment_amount_paise !== null ? (
+          {(lang === 'hi'
+            ? (category.allotment_amount_note_hi?.trim() || category.allotment_amount_note?.trim())
+            : (category.allotment_amount_note?.trim() || category.allotment_amount_note_hi?.trim())) ? (
+            <AllotmentAmountNote
+              note={
+                (lang === 'hi'
+                  ? (category.allotment_amount_note_hi?.trim() || category.allotment_amount_note?.trim())
+                  : (category.allotment_amount_note?.trim() || category.allotment_amount_note_hi?.trim())) ?? null
+              }
+              fallback={lang === 'hi' ? 'जल्द घोषित' : 'To be confirmed'}
+            />
+          ) : category.allotment_amount_paise !== null ? (
             <dd className='text-xl font-bold text-[var(--kdb-primary)] sm:text-2xl'>
               {category.allotment_amount_paise === 0
                 ? lang === 'hi'
@@ -100,7 +111,7 @@ const CategoryDetail = ({
             </dd>
           ) : (
             <AllotmentAmountNote
-              note={(lang === 'hi' ? category.allotment_amount_note_hi : category.allotment_amount_note) ?? null}
+              note={null}
               fallback={lang === 'hi' ? 'जल्द घोषित' : 'To be confirmed'}
             />
           )}

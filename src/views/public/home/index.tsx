@@ -41,6 +41,11 @@ let cachedHomeData: CachedHomeData | null = null
 let homeDataCachedAt = 0
 const HOME_CACHE_TTL_MS = 30_000
 
+export function clearHomeDataCache() {
+  cachedHomeData = null
+  homeDataCachedAt = 0
+}
+
 /**
  * PublicHome server component that fetches category and event data from the DB
  * using parallel queries and a short in-memory cache to minimize latency over
