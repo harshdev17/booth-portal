@@ -207,12 +207,31 @@ const CategoryDetail = ({
         </Link>
 
         {isAcceptingApplications ? (
-          <Link
-            href={`/apply/${category.slug}`}
-            className='inline-block rounded-lg border border-[var(--kdb-secondary)] bg-[var(--kdb-secondary)] px-8 py-3.5 text-base font-bold text-white hover:bg-[#a96d0e]'
-          >
-            {lang === 'hi' ? 'आवेदन करें' : 'Apply Now'}
-          </Link>
+          category.external_apply_url ? (
+
+            // External-apply category (e.g. Saras Jyotisar, Mela Ground) —
+            // same rule as the homepage card (CategoryCard.tsx): "Apply
+            // Now" opens the admin-configured external URL (a Google Form)
+            // instead of this portal's own /apply/[slug] form. Found live,
+            // 2026-11-29: this page's own Apply button had been missed when
+            // that rule was first added, still linking to the internal
+            // form.
+            <a
+              href={category.external_apply_url}
+              target='_blank'
+              rel='noopener noreferrer'
+              className='inline-block rounded-lg border border-[var(--kdb-secondary)] bg-[var(--kdb-secondary)] px-8 py-3.5 text-base font-bold text-white hover:bg-[#a96d0e]'
+            >
+              {lang === 'hi' ? 'आवेदन करें' : 'Apply Now'}
+            </a>
+          ) : (
+            <Link
+              href={`/apply/${category.slug}`}
+              className='inline-block rounded-lg border border-[var(--kdb-secondary)] bg-[var(--kdb-secondary)] px-8 py-3.5 text-base font-bold text-white hover:bg-[#a96d0e]'
+            >
+              {lang === 'hi' ? 'आवेदन करें' : 'Apply Now'}
+            </Link>
+          )
         ) : (
           <p className='text-lg text-[var(--kdb-muted)]'>
             {lang === 'hi' ? 'यह श्रेणी वर्तमान में आवेदन के लिए स्वीकार नहीं कर रही है।' : 'This category is not currently accepting applications.'}
