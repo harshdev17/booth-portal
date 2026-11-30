@@ -211,19 +211,19 @@ export async function validateSubmissionAgainstCategory(
  * testing, not a hypothetical. Only a genuinely SUBMITTED application
  * (status has left 'draft') represents a real duplicate attempt.
  *
- * 'cancelled' and 'not_selected' stay excluded (an applicant whose earlier
- * allotment was cancelled, or who wasn't selected in the draw, may submit a
- * fresh application). 'rejected' does NOT stay excluded (per explicit
- * request, 2026-11-21) — a rejected application still blocks the same
- * mobile/Aadhaar from applying again; the applicant must get that
- * application corrected (query/resubmission flow) rather than filing a new
- * one with the same details.
+ * 'cancelled', 'not_selected', and 'rejected' all stay excluded — an
+ * applicant whose earlier allotment was cancelled, who wasn't selected in
+ * the draw, or whose application was rejected, may submit a fresh
+ * application (reversed 2026-11-30, per explicit request: 'rejected' used
+ * to still block a fresh submission, requiring the applicant to get the
+ * original application corrected via the query/resubmission flow instead —
+ * now treated the same as 'cancelled'/'not_selected').
  */
 export async function hasActiveDuplicateApplication(mobileNumber: string, aadhaarHash: string): Promise<boolean> {
   const rows = await query<Array<{ id: number }>>(
     `SELECT id FROM applications
      WHERE (mobile_number = ? OR aadhaar_hash = ?)
-       AND status NOT IN ('draft', 'cancelled', 'not_selected')
+       AND status NOT IN ('draft', 'cancelled', 'not_selected', 'rejected')
      LIMIT 1`,
     [mobileNumber, aadhaarHash]
   )

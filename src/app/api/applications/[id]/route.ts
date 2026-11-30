@@ -152,7 +152,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const email = parsed.data.common.email.trim().toLowerCase()
 
     const aadhaarDup = await query<Array<{ id: number }>>(
-      `SELECT id FROM applications WHERE aadhaar_hash = ? AND id != ? AND status NOT IN ('draft', 'rejected', 'cancelled', 'not_selected') LIMIT 1`,
+      `SELECT id FROM applications WHERE aadhaar_hash = ? AND id != ? AND status NOT IN ('draft', 'cancelled', 'not_selected', 'rejected') LIMIT 1`,
       [aadhaarHash, applicationId]
     )
 
@@ -167,7 +167,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
 
     const mobileDup = await query<Array<{ id: number }>>(
-      `SELECT id FROM applications WHERE mobile_number = ? AND id != ? AND status NOT IN ('draft', 'rejected', 'cancelled', 'not_selected') LIMIT 1`,
+      `SELECT id FROM applications WHERE mobile_number = ? AND id != ? AND status NOT IN ('draft', 'cancelled', 'not_selected', 'rejected') LIMIT 1`,
       [mobileNumber, applicationId]
     )
 
@@ -182,7 +182,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
 
     const emailDup = await query<Array<{ id: number }>>(
-      `SELECT id FROM applications WHERE LOWER(email) = ? AND id != ? AND status NOT IN ('draft', 'rejected', 'cancelled', 'not_selected') LIMIT 1`,
+      `SELECT id FROM applications WHERE LOWER(email) = ? AND id != ? AND status NOT IN ('draft', 'cancelled', 'not_selected', 'rejected') LIMIT 1`,
       [email, applicationId]
     )
 
