@@ -67,6 +67,15 @@ export async function listReleasableApplications(
      LEFT JOIN shop_units da_su ON da_su.id = da.shop_unit_id
      WHERE a.allotment_letter_released_at IS NULL
        AND COALESCE(su.stall_number, da_su.stall_number) IS NOT NULL
+       -- A stall's own status, not just having a stall_number, says whether
+       -- its allotment payment actually went through: 'reserved' means
+       -- payment is still pending (see api/admin/inventory/route.ts and
+       -- lib/allotment/declare-result.ts — both set 'reserved' instead of
+       -- 'allotted' whenever isPaymentRequired), it only flips to 'allotted'
+       -- once that payment succeeds (or was never required). Without this,
+       -- a payment-pending applicant was being offered their allotment
+       -- letter as "releasable" too (reported live, 2026-11-30).
+       AND COALESCE(su.status, da_su.status) = 'allotted'
        ${categoryClause}
        ${idsClause}
      ORDER BY a.id ASC`,
