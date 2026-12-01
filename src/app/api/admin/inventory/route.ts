@@ -21,6 +21,7 @@ type CreateBody = {
   direction?: unknown
   emdAmountPaise?: unknown
   isDirectAllotment?: unknown
+  status?: unknown
   allotteeName?: unknown
   fatherName?: unknown
   aadhaarNumber?: unknown
@@ -68,6 +69,18 @@ export async function POST(request: Request) {
     const direction = typeof body.direction === 'string' && body.direction.trim() ? body.direction.trim() : null
     const isDirectAllotment = Boolean(body.isDirectAllotment)
     const newCategoryFeePaise = Math.max(0, Math.round(Number(body.newCategoryFee || 0) * 100))
+
+    // Only meaningful (and only ever sent by the client) for the non-direct-
+    // allotment path — a direct allotment's status is always derived from
+    // its own payment logic below, never this. Same allowed set as
+    // EDITABLE_STATUSES minus 'cancelled'/'rejected' (a newly created stall
+    // is never created already cancelled/rejected).
+    const ADD_STATUS_OPTIONS = ['available', 'reserved_for_direct_allotment', 'reserved_for_kdb', 'reserved_general'] as const
+
+    const statusOverride =
+      typeof body.status === 'string' && (ADD_STATUS_OPTIONS as readonly string[]).includes(body.status)
+        ? (body.status as (typeof ADD_STATUS_OPTIONS)[number])
+        : null
 
     // Direct Allotment fields
     const allotteeName = typeof body.allotteeName === 'string' ? body.allotteeName.trim() : ''
@@ -386,7 +399,7 @@ export async function POST(request: Request) {
     // guidelines/schedule a public applicant flow needs, so its stalls are
     // for direct allotment only by definition (same rule as the bulk-import
     // "create on the fly" path, api/admin/inventory/import/route.ts).
-    const newStatus = isNewCategory ? 'reserved_for_direct_allotment' : 'available'
+    const newStatus = isNewCategory ? 'reserved_for_direct_allotment' : (statusOverride ?? 'available')
 
     const result = await query<{ insertId: number }>(
       `INSERT INTO shop_units (category_id, stall_number, shop_type, direction, emd_amount_paise, status)

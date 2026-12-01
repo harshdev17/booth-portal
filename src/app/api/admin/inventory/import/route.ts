@@ -190,6 +190,10 @@ export async function POST(request: Request) {
         // has an allottee, so this check runs before (and skips) the
         // isCustomCat/explicit-reserved logic below entirely.
         status = 'reserved_for_kdb'
+      } else if (row.explicitStatus === 'reserved_general') {
+        // Same reasoning as reserved_for_kdb above — a plain manual admin
+        // hold, never has an allottee.
+        status = 'reserved_general'
       } else {
         // Unallotted stall
         if (isCustomCat) {
@@ -237,6 +241,7 @@ export async function POST(request: Request) {
     const availableCount = resolvedRows.filter(r => !r.isDirectAllotment && r.status === 'available').length
     const reservedDirectCount = resolvedRows.filter(r => !r.isDirectAllotment && r.status === 'reserved_for_direct_allotment').length
     const reservedKdbCount = resolvedRows.filter(r => r.status === 'reserved_for_kdb').length
+    const reservedGeneralCount = resolvedRows.filter(r => r.status === 'reserved_general').length
 
     if (mode === 'validate') {
       const categoryNameByRow = new Map(parsed.rows.map(pr => [pr.rowNumber, pr.categoryName]))
@@ -251,6 +256,7 @@ export async function POST(request: Request) {
         availableCount,
         reservedDirectCount,
         reservedKdbCount,
+        reservedGeneralCount,
         previewRows: resolvedRows.slice(0, 100).map(r => ({
           rowNumber: r.rowNumber,
           stallNumber: r.stallNumber,

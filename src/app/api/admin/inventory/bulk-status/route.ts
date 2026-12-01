@@ -9,7 +9,7 @@ import { decodeId } from '@/lib/security/opaque-id'
 
 // 'reserved' (payment-pending) is deliberately excluded — see the matching
 // comment in api/admin/inventory/[id]/route.ts.
-const EDITABLE_STATUSES = ['available', 'reserved_for_direct_allotment', 'reserved_for_kdb', 'cancelled', 'rejected'] as const
+const EDITABLE_STATUSES = ['available', 'reserved_for_direct_allotment', 'reserved_for_kdb', 'reserved_general', 'cancelled', 'rejected'] as const
 
 const bulkStatusSchema = z.object({
   ids: z.array(z.string()).min(1).max(500),

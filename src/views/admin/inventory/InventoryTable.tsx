@@ -77,7 +77,15 @@ export type ShopUnitRowData = {
   categorySelectionMethod?: string
   direction: string | null
   emdAmountPaise: number | null
-  status: 'available' | 'reserved' | 'reserved_for_direct_allotment' | 'reserved_for_kdb' | 'allotted' | 'cancelled' | 'rejected'
+  status:
+    | 'available'
+    | 'reserved'
+    | 'reserved_for_direct_allotment'
+    | 'reserved_for_kdb'
+    | 'reserved_general'
+    | 'allotted'
+    | 'cancelled'
+    | 'rejected'
   applicationNumber: string | null
   applicationId: number | null
   isDirectAllotment?: boolean
@@ -111,6 +119,7 @@ const STATUS_CONFIG: Record<ShopUnitRowData['status'], { label: string; color: s
   reserved: { label: 'Reserved for Payment', color: 'bg-amber-100 text-amber-800' },
   reserved_for_direct_allotment: { label: 'Reserved for Direct Allotment', color: 'bg-indigo-100 text-indigo-800' },
   reserved_for_kdb: { label: 'Reserved for KDB', color: 'bg-slate-200 text-slate-800' },
+  reserved_general: { label: 'Reserved', color: 'bg-cyan-100 text-cyan-800' },
   allotted: { label: 'Allotted', color: 'bg-purple-100 text-purple-800' },
   cancelled: { label: 'Cancelled', color: 'bg-red-100 text-red-800' },
   rejected: { label: 'Rejected', color: 'bg-rose-100 text-rose-800' }
@@ -169,6 +178,7 @@ type AddStallFormState = {
   newCategoryFee: string
   direction: string
   isDirectAllotment: boolean
+  status: 'available' | 'reserved_for_direct_allotment' | 'reserved_for_kdb' | 'reserved_general'
   allotteeName: string
   fatherName: string
   aadhaarNumber: string
@@ -189,6 +199,7 @@ const EMPTY_ADD_FORM: AddStallFormState = {
   newCategoryFee: '',
   direction: '',
   isDirectAllotment: false,
+  status: 'available',
   allotteeName: '',
   fatherName: '',
   aadhaarNumber: '',
@@ -218,6 +229,7 @@ const EDITABLE_EDIT_STATUSES: Array<ShopUnitRowData['status']> = [
   'available',
   'reserved_for_direct_allotment',
   'reserved_for_kdb',
+  'reserved_general',
   'rejected'
 ]
 
@@ -440,7 +452,7 @@ const InventoryTable = ({
   // shop_units.status === 'cancelled' is a different, separate meaning (the physical
   // stall itself is withdrawn from inventory) and is excluded — see interchangeStalls().
   const interchangeEligibleRows = useMemo(
-    () => rows.filter(r => r.status !== 'cancelled' && r.status !== 'reserved_for_kdb'),
+    () => rows.filter(r => r.status !== 'cancelled' && r.status !== 'reserved_for_kdb' && r.status !== 'reserved_general'),
     [rows]
   )
 
@@ -1300,6 +1312,7 @@ const InventoryTable = ({
           newCategoryFee: addForm.newCategoryFee.trim(),
           direction: addForm.direction.trim() || null,
           isDirectAllotment: addForm.isDirectAllotment,
+          status: addForm.isDirectAllotment ? undefined : addForm.status,
           allotteeName: addForm.allotteeName.trim(),
           fatherName: addForm.fatherName.trim(),
           aadhaarNumber: addForm.aadhaarNumber.trim(),
@@ -2395,6 +2408,32 @@ const InventoryTable = ({
                         placeholder='e.g. North / Food Court Zone A'
                       />
                     </div>
+
+                    {!addForm.isDirectAllotment && (
+                      <div className='grid gap-1.5'>
+                        <Label htmlFor='add-status'>Status</Label>
+                        <Select
+                          value={addForm.status}
+                          onValueChange={value => setAddForm(prev => ({ ...prev, status: (value as AddStallFormState['status']) ?? prev.status }))}
+                          disabled={addForm.categoryMode === 'new'}
+                        >
+                          <SelectTrigger id='add-status' size='sm'>
+                            <SelectValue>{STATUS_CONFIG[addForm.status].label}</SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value='available'>Available</SelectItem>
+                            <SelectItem value='reserved_for_direct_allotment'>Reserved for Direct Allotment</SelectItem>
+                            <SelectItem value='reserved_for_kdb'>Reserved for KDB</SelectItem>
+                            <SelectItem value='reserved_general'>Reserved</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        {addForm.categoryMode === 'new' && (
+                          <p className='text-xs text-muted-foreground'>
+                            A brand-new custom category&apos;s stalls are always &quot;Reserved for Direct Allotment&quot; — this can&apos;t be changed here.
+                          </p>
+                        )}
+                      </div>
+                    )}
 
                     <div className='rounded-lg border p-3.5 bg-slate-50/80 dark:bg-slate-900/40 space-y-3'>
                       <div className='flex items-center justify-between gap-3'>

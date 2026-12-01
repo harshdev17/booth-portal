@@ -16,7 +16,7 @@ export type InterchangeStallsParams = {
 type UnitRow = {
   id: number
   stall_number: string
-  status: 'available' | 'reserved' | 'reserved_for_direct_allotment' | 'reserved_for_kdb' | 'allotted' | 'cancelled'
+  status: 'available' | 'reserved' | 'reserved_for_direct_allotment' | 'reserved_for_kdb' | 'reserved_general' | 'allotted' | 'cancelled'
   allotted_to_application_id: number | null
   category_id: number
 }
@@ -110,6 +110,10 @@ export async function interchangeStalls(params: InterchangeStallsParams): Promis
 
     if (first.status === 'reserved_for_kdb' || second.status === 'reserved_for_kdb') {
       throw new Error('A stall reserved for KDB cannot be interchanged.')
+    }
+
+    if (first.status === 'reserved_general' || second.status === 'reserved_general') {
+      throw new Error('A stall under a manual admin hold (Reserved) cannot be interchanged.')
     }
 
     if (!first.allotted_to_application_id && !second.allotted_to_application_id) {

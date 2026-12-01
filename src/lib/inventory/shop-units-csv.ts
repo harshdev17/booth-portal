@@ -37,7 +37,13 @@ export const DIRECT_ALLOTMENT_CSV_COLUMNS = [
 
 export const IMPORT_CSV_COLUMNS = DIRECT_ALLOTMENT_CSV_COLUMNS
 
-export type ShopUnitStatus = 'available' | 'reserved_for_direct_allotment' | 'reserved_for_kdb' | 'allotted' | 'reserved'
+export type ShopUnitStatus =
+  | 'available'
+  | 'reserved_for_direct_allotment'
+  | 'reserved_for_kdb'
+  | 'reserved_general'
+  | 'allotted'
+  | 'reserved'
 
 export type ShopUnitCsvRow = {
   rowNumber: number
@@ -385,6 +391,9 @@ export function parseShopUnitsCsv(text: string): ParsedCsv {
       } else if (statusText.includes('kdb')) {
         status = 'reserved_for_kdb'
         explicitStatus = 'reserved_for_kdb'
+      } else if (statusText.includes('general') || statusText.includes('admin hold')) {
+        status = 'reserved_general'
+        explicitStatus = 'reserved_general'
       } else if (
         statusText.includes('reserved for direct') ||
         statusText.includes('reserved for allotment') ||

@@ -93,7 +93,7 @@ const DashboardPage = async () => {
            COUNT(*) AS total_stalls,
            SUM(CASE WHEN status = 'available' THEN 1 ELSE 0 END) AS available_stalls,
            SUM(CASE WHEN status = 'allotted' THEN 1 ELSE 0 END) AS allotted_stalls,
-           SUM(CASE WHEN status IN ('reserved', 'reserved_for_direct_allotment', 'reserved_for_kdb') THEN 1 ELSE 0 END) AS reserved_stalls
+           SUM(CASE WHEN status IN ('reserved', 'reserved_for_direct_allotment', 'reserved_for_kdb', 'reserved_general') THEN 1 ELSE 0 END) AS reserved_stalls
          FROM shop_units`
       ),
       categoryStalls: await q<
