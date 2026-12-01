@@ -77,7 +77,7 @@ export type ShopUnitRowData = {
   categorySelectionMethod?: string
   direction: string | null
   emdAmountPaise: number | null
-  status: 'available' | 'reserved' | 'reserved_for_direct_allotment' | 'allotted' | 'cancelled' | 'rejected'
+  status: 'available' | 'reserved' | 'reserved_for_direct_allotment' | 'reserved_for_kdb' | 'allotted' | 'cancelled' | 'rejected'
   applicationNumber: string | null
   applicationId: number | null
   isDirectAllotment?: boolean
@@ -110,6 +110,7 @@ const STATUS_CONFIG: Record<ShopUnitRowData['status'], { label: string; color: s
   available: { label: 'Available', color: 'bg-emerald-100 text-emerald-800' },
   reserved: { label: 'Reserved for Payment', color: 'bg-amber-100 text-amber-800' },
   reserved_for_direct_allotment: { label: 'Reserved for Direct Allotment', color: 'bg-indigo-100 text-indigo-800' },
+  reserved_for_kdb: { label: 'Reserved for KDB', color: 'bg-slate-200 text-slate-800' },
   allotted: { label: 'Allotted', color: 'bg-purple-100 text-purple-800' },
   cancelled: { label: 'Cancelled', color: 'bg-red-100 text-red-800' },
   rejected: { label: 'Rejected', color: 'bg-rose-100 text-rose-800' }
@@ -211,7 +212,12 @@ const EMPTY_ADD_FORM: AddStallFormState = {
 // row at all, leaving it stuck with no way to cancel (no allottee to
 // cancel) and no way back to Available. 'reserved_for_direct_allotment' is
 // the correct manual hold status for that use case instead.
-const EDITABLE_EDIT_STATUSES: Array<ShopUnitRowData['status']> = ['available', 'reserved_for_direct_allotment', 'rejected']
+const EDITABLE_EDIT_STATUSES: Array<ShopUnitRowData['status']> = [
+  'available',
+  'reserved_for_direct_allotment',
+  'reserved_for_kdb',
+  'rejected'
+]
 
 /**
  * Owns the shop-unit row list client-side so delete (single or bulk)
@@ -431,7 +437,10 @@ const InventoryTable = ({
   // a valid interchange side like any other available stall, not excluded here.
   // shop_units.status === 'cancelled' is a different, separate meaning (the physical
   // stall itself is withdrawn from inventory) and is excluded — see interchangeStalls().
-  const interchangeEligibleRows = useMemo(() => rows.filter(r => r.status !== 'cancelled'), [rows])
+  const interchangeEligibleRows = useMemo(
+    () => rows.filter(r => r.status !== 'cancelled' && r.status !== 'reserved_for_kdb'),
+    [rows]
+  )
 
   const resetInterchangeState = () => {
     setInterchangeFirstId('')

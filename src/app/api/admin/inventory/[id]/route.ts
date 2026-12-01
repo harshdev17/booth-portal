@@ -10,7 +10,7 @@ import { decodeId } from '@/lib/security/opaque-id'
 // be set by a real payment flow (direct-allot route, draw-service), never
 // picked by hand with no application behind it. See InventoryTable.tsx's
 // EDITABLE_EDIT_STATUSES comment for the bug this was fixed alongside.
-const EDITABLE_STATUSES = ['available', 'reserved_for_direct_allotment', 'cancelled', 'rejected'] as const
+const EDITABLE_STATUSES = ['available', 'reserved_for_direct_allotment', 'reserved_for_kdb', 'cancelled', 'rejected'] as const
 
 type EditableStatus = (typeof EDITABLE_STATUSES)[number]
 

@@ -21,7 +21,7 @@ type ShopUnitRow = {
   category_selection_method: string
   direction: string | null
   emd_amount_paise: number | null
-  status: 'available' | 'reserved' | 'reserved_for_direct_allotment' | 'allotted' | 'cancelled' | 'rejected'
+  status: 'available' | 'reserved' | 'reserved_for_direct_allotment' | 'reserved_for_kdb' | 'allotted' | 'cancelled' | 'rejected'
   application_number: string | null
   application_id: number | null
   is_direct_allotment: number | boolean
