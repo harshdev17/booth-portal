@@ -41,6 +41,13 @@ export async function POST(request: Request) {
 
     const ids = shopUnitIds as number[]
 
+    // Maps each numeric DB id back to the opaque id the client sent — see
+    // the matching comment in bulk-status/route.ts (same bug: returning the
+    // raw numeric id here instead of the opaque one made the client's own
+    // deletedIds.has(r.id) never match, so a deleted row stayed visible in
+    // the table until a full reload).
+    const opaqueIdByNumericId = new Map(ids.map((id, index) => [id, parsed.data.ids[index]]))
+
     const rows = await query<Array<{ id: number; stall_number: string; status: string; allotted_to_application_id: number | null }>>(
       `SELECT id, stall_number, status, allotted_to_application_id FROM shop_units WHERE id IN (${ids.map(() => '?').join(', ')})`,
       ids
@@ -71,7 +78,7 @@ export async function POST(request: Request) {
     })
 
     return NextResponse.json({
-      deletedIds: deletable.map(r => String(r.id)),
+      deletedIds: deletable.map(r => opaqueIdByNumericId.get(r.id)).filter((id): id is string => Boolean(id)),
       deletedCount: deletable.length,
       skippedAllotted
     })

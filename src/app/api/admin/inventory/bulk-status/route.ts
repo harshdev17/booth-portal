@@ -44,6 +44,15 @@ export async function POST(request: Request) {
     const ids = shopUnitIds as number[]
     const { status } = parsed.data
 
+    // Maps each numeric DB id back to the opaque id the client sent (and
+    // still holds in its own row state) — the client's rows are keyed by
+    // the opaque id (ShopUnitRowData.id = encodeId(row.id)), not the raw
+    // one this route queries/updates by, so echoing raw ids back in
+    // updatedIds below made the client's updatedSet.has(r.id) never match
+    // and the bulk update silently fail to reflect until a full reload
+    // (reported live, 2026-12-01).
+    const opaqueIdByNumericId = new Map(ids.map((id, index) => [id, parsed.data.ids[index]]))
+
     const rows = await query<Array<{ id: number; stall_number: string; status: string }>>(
       `SELECT id, stall_number, status FROM shop_units WHERE id IN (${ids.map(() => '?').join(', ')})`,
       ids
@@ -71,7 +80,7 @@ export async function POST(request: Request) {
     })
 
     return NextResponse.json({
-      updatedIds: updatable.map(r => String(r.id)),
+      updatedIds: updatable.map(r => opaqueIdByNumericId.get(r.id)).filter((id): id is string => Boolean(id)),
       updatedCount: updatable.length,
       status,
       skippedAllotted
