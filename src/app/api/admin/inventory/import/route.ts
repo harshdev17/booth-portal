@@ -185,6 +185,11 @@ export async function POST(request: Request) {
           status = 'allotted' // Free / Confirmed Allotment
           emdAmountPaise = 0
         }
+      } else if (row.explicitStatus === 'reserved_for_kdb') {
+        // Explicitly marked for KDB's own internal use in the sheet — never
+        // has an allottee, so this check runs before (and skips) the
+        // isCustomCat/explicit-reserved logic below entirely.
+        status = 'reserved_for_kdb'
       } else {
         // Unallotted stall
         if (isCustomCat) {
@@ -231,6 +236,7 @@ export async function POST(request: Request) {
     const reservedPaymentCount = resolvedRows.filter(r => r.isDirectAllotment && r.status === 'reserved').length
     const availableCount = resolvedRows.filter(r => !r.isDirectAllotment && r.status === 'available').length
     const reservedDirectCount = resolvedRows.filter(r => !r.isDirectAllotment && r.status === 'reserved_for_direct_allotment').length
+    const reservedKdbCount = resolvedRows.filter(r => r.status === 'reserved_for_kdb').length
 
     if (mode === 'validate') {
       const categoryNameByRow = new Map(parsed.rows.map(pr => [pr.rowNumber, pr.categoryName]))
@@ -244,6 +250,7 @@ export async function POST(request: Request) {
         reservedPaymentCount,
         availableCount,
         reservedDirectCount,
+        reservedKdbCount,
         previewRows: resolvedRows.slice(0, 100).map(r => ({
           rowNumber: r.rowNumber,
           stallNumber: r.stallNumber,
