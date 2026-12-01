@@ -125,7 +125,16 @@ const STATUS_CONFIG: Record<ShopUnitRowData['status'], { label: string; color: s
   rejected: { label: 'Rejected', color: 'bg-rose-100 text-rose-800' }
 }
 
-type StallCategoryTab = 'all' | 'available' | 'allotted' | 'reserved' | 'reserved_kdb' | 'public' | 'direct' | 'cancelled'
+type StallCategoryTab =
+  | 'all'
+  | 'available'
+  | 'allotted'
+  | 'reserved'
+  | 'reserved_kdb'
+  | 'reserved_general'
+  | 'public'
+  | 'direct'
+  | 'cancelled'
 
 const ALL = '__all__'
 const DEFAULT_PAGE_SIZE = 25
@@ -867,6 +876,7 @@ const InventoryTable = ({
       if (stallCategoryTab === 'available' && (row.status !== 'available' || row.isCancelled)) return false
       if (stallCategoryTab === 'reserved' && (row.status !== 'reserved' || row.isCancelled)) return false
       if (stallCategoryTab === 'reserved_kdb' && (row.status !== 'reserved_for_kdb' || row.isCancelled)) return false
+      if (stallCategoryTab === 'reserved_general' && (row.status !== 'reserved_general' || row.isCancelled)) return false
       if (
         stallCategoryTab === 'allotted' &&
         (simplifiedTabs
@@ -1005,9 +1015,11 @@ const InventoryTable = ({
     const available = sumBooths(base.filter(r => r.status === 'available' && !r.isCancelled))
     const reserved = sumBooths(base.filter(r => r.status === 'reserved' && !r.isCancelled))
     const reservedKdb = sumBooths(base.filter(r => r.status === 'reserved_for_kdb' && !r.isCancelled))
+    const reservedGeneral = sumBooths(base.filter(r => r.status === 'reserved_general' && !r.isCancelled))
     const allotted = sumBooths(base.filter(r => r.status === 'allotted' && !r.isDirectAllotment && !r.isCancelled))
     const direct = sumBooths(base.filter(r => Boolean(r.isDirectAllotment) && !r.isCancelled && r.status !== 'cancelled'))
-    const publicStalls = sumBooths(base.filter(r => !r.isDirectAllotment && !r.isCancelled && r.status !== 'cancelled' && r.status !== 'reserved_for_kdb'))
+    const nonPublicStatuses: ShopUnitRowData['status'][] = ['cancelled', 'reserved_for_kdb', 'reserved_general']
+    const publicStalls = sumBooths(base.filter(r => !r.isDirectAllotment && !r.isCancelled && !nonPublicStatuses.includes(r.status)))
     const cancelled = sumBooths(base.filter(r => Boolean(r.isCancelled) || r.status === 'cancelled'))
 
     // Draw-allotted + direct-allotted combined — simplifiedTabs' single
@@ -1016,7 +1028,18 @@ const InventoryTable = ({
       base.filter(r => (r.status === 'allotted' || Boolean(r.isDirectAllotment)) && !r.isCancelled && r.status !== 'cancelled')
     )
 
-    return { total, available, reserved, reservedKdb, allotted, direct, public: publicStalls, cancelled, allottedCombined }
+    return {
+      total,
+      available,
+      reserved,
+      reservedKdb,
+      reservedGeneral,
+      allotted,
+      direct,
+      public: publicStalls,
+      cancelled,
+      allottedCombined
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, search, categoryFilter, statusFilter, typeFilter, directionFilter, feesPaidOnly, simplifiedTabs])
 
@@ -1956,6 +1979,25 @@ const InventoryTable = ({
                 stallCategoryTab === 'reserved_kdb' ? 'bg-slate-600 text-white' : 'bg-slate-200 text-slate-800'
               }`}>
                 {tabCounts.reservedKdb}
+              </span>
+            </button>
+          )}
+
+          {!simplifiedTabs && (
+            <button
+              type='button'
+              onClick={() => { setStallCategoryTab('reserved_general'); setPage(1) }}
+              className={`pb-2.5 text-xs sm:text-sm font-semibold transition border-b-2 flex items-center gap-2 cursor-pointer shrink-0 ${
+                stallCategoryTab === 'reserved_general'
+                  ? 'border-cyan-600 text-cyan-700 font-bold'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              Reserved
+              <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                stallCategoryTab === 'reserved_general' ? 'bg-cyan-600 text-white' : 'bg-cyan-100 text-cyan-800'
+              }`}>
+                {tabCounts.reservedGeneral}
               </span>
             </button>
           )}
