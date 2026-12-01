@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 
 import { logAudit } from '@/lib/audit/log'
 import { query } from '@/lib/db/client'
+import { stallSpansOverlap } from '@/lib/inventory/stall-range'
 import { requirePermission } from '@/lib/rbac/authorize'
 import { logServerError } from '@/lib/security/error-log'
 import { decodeId } from '@/lib/security/opaque-id'
@@ -150,6 +151,23 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
     if (duplicateRows.length > 0) {
       return NextResponse.json({ error: `Booth/Stall number "${stallNumber}" already exists.` }, { status: 409 })
+    }
+
+    // Same numeric-overlap guard as the Add route and the draw-result
+    // upload — an exact-match check alone let "529" through even with
+    // "528-529" (covering physical booths 528 and 529) already existing.
+    const otherStalls = await query<Array<{ stall_number: string; status: string }>>(
+      `SELECT stall_number, status FROM shop_units WHERE id != ?`,
+      [shopUnitId]
+    )
+
+    const overlapping = otherStalls.find(s => stallSpansOverlap(stallNumber, s.stall_number))
+
+    if (overlapping) {
+      return NextResponse.json(
+        { error: `Booth/Stall "${stallNumber}" overlaps with existing booth/stall "${overlapping.stall_number}" (currently "${overlapping.status}").` },
+        { status: 409 }
+      )
     }
 
     const nextStatus = status ?? existingUnit.status

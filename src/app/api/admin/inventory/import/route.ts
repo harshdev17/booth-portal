@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { logAudit } from '@/lib/audit/log'
 import { query, withTransaction, type TransactionQuery } from '@/lib/db/client'
 import { parseShopUnitsCsv, type CsvRowError, type CsvRowWarning, type ShopUnitStatus } from '@/lib/inventory/shop-units-csv'
+import { stallSpansOverlap } from '@/lib/inventory/stall-range'
 import { requirePermission } from '@/lib/rbac/authorize'
 import { logServerError } from '@/lib/security/error-log'
 import { aadhaarLast4, encryptAadhaar, hashAadhaar } from '@/lib/applications/aadhaar-crypto'
@@ -231,6 +232,44 @@ export async function POST(request: Request) {
         stallAmountRupees: row.stallAmountRupees
       })
     }
+
+    // Numeric-overlap guard — an exact stall_number match alone let "529"
+    // import through even with "528-529" (covering physical booths 528 and
+    // 529) already in the DB, or two sheet rows "528-529" and "529" import
+    // through against each other in the same batch. Reported live,
+    // 2026-12-01. Mirrors the same check added to the Add/Edit stall routes
+    // and the draw-result upload (declare-result.ts, 2026-11-30).
+    const allExistingStalls = await query<Array<{ stall_number: string; status: string }>>(`SELECT stall_number, status FROM shop_units`)
+    const existingStallSet = new Set(allExistingStalls.map(s => s.stall_number.toLowerCase()))
+
+    resolvedRows.forEach((row, index) => {
+      const rowNumber = row.rowNumber
+      const isExactExistingMatch = existingStallSet.has(row.stallNumber.toLowerCase())
+
+      if (isExactExistingMatch) return // handled as an update, not a new overlap
+
+      const overlappingExisting = allExistingStalls.find(s => stallSpansOverlap(row.stallNumber, s.stall_number))
+
+      if (overlappingExisting) {
+        rowErrors.push({
+          rowNumber,
+          message: `Booth/Stall "${row.stallNumber}" overlaps with existing booth/stall "${overlappingExisting.stall_number}" (currently "${overlappingExisting.status}").`
+        })
+
+        return
+      }
+
+      const overlappingInSheet = resolvedRows.find(
+        (other, otherIndex) => otherIndex !== index && stallSpansOverlap(row.stallNumber, other.stallNumber)
+      )
+
+      if (overlappingInSheet) {
+        rowErrors.push({
+          rowNumber,
+          message: `Booth/Stall "${row.stallNumber}" overlaps with another row in this sheet ("${overlappingInSheet.stallNumber}").`
+        })
+      }
+    })
 
     if (rowErrors.length > 0) {
       return NextResponse.json({ errors: rowErrors, warnings: [], rowCount: 0 }, { status: 200 })

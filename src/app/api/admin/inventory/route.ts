@@ -6,6 +6,7 @@ import { generateApplicationNumber } from '@/lib/applications/application-number
 import { resolveAllotmentAmountPaise } from '@/lib/applications/category-amount'
 import { logAudit } from '@/lib/audit/log'
 import { query, withTransaction } from '@/lib/db/client'
+import { stallSpansOverlap } from '@/lib/inventory/stall-range'
 import { notifyApplicationStatusChange } from '@/lib/notifications/application-status'
 import { sendNotification } from '@/lib/notifications/service'
 import { requirePermission } from '@/lib/rbac/authorize'
@@ -218,6 +219,24 @@ export async function POST(request: Request) {
 
     if (existing.length > 0) {
       return NextResponse.json({ error: `Booth/Stall number "${stallNumber}" already exists.` }, { status: 409 })
+    }
+
+    // A NUMERIC overlap, not just an exact string match — "529" was allowed
+    // through here even with "528-529" (a combined stall covering physical
+    // booths 528 and 529) already existing, since that's a different exact
+    // string. Reported live, 2026-12-01. Mirrors the same check added to
+    // the draw-result upload (declare-result.ts) on 2026-11-30.
+    const allExistingStalls = await query<Array<{ stall_number: string; status: string }>>(
+      `SELECT stall_number, status FROM shop_units`
+    )
+
+    const overlapping = allExistingStalls.find(s => stallSpansOverlap(stallNumber, s.stall_number))
+
+    if (overlapping) {
+      return NextResponse.json(
+        { error: `Booth/Stall "${stallNumber}" overlaps with existing booth/stall "${overlapping.stall_number}" (currently "${overlapping.status}").` },
+        { status: 409 }
+      )
     }
 
     if (isDirectAllotment) {
