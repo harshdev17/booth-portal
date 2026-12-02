@@ -207,8 +207,17 @@ export default async function InventoryAdminPage() {
                 -- elsewhere), so this previously missed it entirely; an
                 -- already-"Allotted", no-payment-needed direct allotment
                 -- kept showing as overdue past its category deadline
-                -- (confirmed live, 2026-12-02).
+                -- (confirmed live, 2026-12-02). Rows written before that fix
+                -- have 'exempt' stored as '' (MySQL silently truncates an
+                -- invalid ENUM value to empty string, not the literal text
+                -- "exempt") — still slipped through after the first fix, so
+                -- a direct allotment (no real payments row) with
+                -- payment_amount_paise = 0 (genuinely free, nothing owed) is
+                -- now also excluded regardless of its stored payment_status
+                -- string (confirmed live, 2026-12-02, stall 750 /
+                -- IGM-2026-523661, payment_status stored as '').
                 AND COALESCE(p.status, da.payment_status) NOT IN ('paid', 'success', 'exempt', 'not_required')
+                AND NOT (p.status IS NULL AND da.payment_status IS NOT NULL AND COALESCE(da.payment_amount_paise, 0) = 0)
               ) AS is_payment_overdue,
               su.created_at
        FROM shop_units su
