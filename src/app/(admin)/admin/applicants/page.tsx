@@ -34,6 +34,7 @@ type ApplicantRow = {
   application_count: number
   application_ids: string
   statuses: string
+  stall_numbers: string
   last_activity: string
 }
 
@@ -75,7 +76,7 @@ const ApplicantsAdminPage = async ({
   const [applicants, countRows] = await Promise.all([
     query<ApplicantRow[]>(
       `SELECT mobile_number, representative_name, email, organisation_name, application_count,
-              application_ids, statuses, last_activity
+              application_ids, statuses, stall_numbers, last_activity
        FROM (
          SELECT a.mobile_number,
                 MAX(a.representative_name) AS representative_name,
@@ -84,8 +85,12 @@ const ApplicantsAdminPage = async ({
                 COUNT(*) AS application_count,
                 GROUP_CONCAT(a.id ORDER BY a.created_at DESC) AS application_ids,
                 GROUP_CONCAT(a.status ORDER BY a.created_at DESC) AS statuses,
+                GROUP_CONCAT(COALESCE(su.stall_number, da_su.stall_number, '') ORDER BY a.created_at DESC) AS stall_numbers,
                 MAX(a.created_at) AS last_activity
          FROM applications a
+         LEFT JOIN shop_units su ON su.allotted_to_application_id = a.id
+         LEFT JOIN direct_allotments da ON da.application_id = a.id AND da.status = 'active'
+         LEFT JOIN shop_units da_su ON da_su.id = da.shop_unit_id
          ${whereClause}
          GROUP BY a.mobile_number
        ) grouped
@@ -204,6 +209,7 @@ const ApplicantsAdminPage = async ({
                   {applicants.map(applicant => {
                     const ids = applicant.application_ids.split(',')
                     const statuses = applicant.statuses.split(',')
+                    const stallNumbers = applicant.stall_numbers.split(',')
 
                     return (
                       <tr key={applicant.mobile_number} className='hover:bg-muted/30 transition'>
@@ -217,14 +223,16 @@ const ApplicantsAdminPage = async ({
                           <div className='flex flex-wrap gap-1.5'>
                             {ids.map((appId, idx) => {
                               const statusCfg = getApplicationStatusConfig(statuses[idx])
+                              const stallNumber = stallNumbers[idx]
 
                               return (
                                 <Link
                                   key={appId}
                                   href={`/admin/applications/${encodeId(Number(appId))}`}
-                                  className={`rounded-full px-2.5 py-0.5 text-xs font-bold hover:opacity-80 transition ${statusCfg.color}`}
+                                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold hover:opacity-80 transition ${statusCfg.color}`}
                                 >
                                   {statusCfg.label}
+                                  {stallNumber && <span className='font-mono'>#{stallNumber}</span>}
                                 </Link>
                               )
                             })}

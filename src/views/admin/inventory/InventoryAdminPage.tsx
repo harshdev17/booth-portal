@@ -341,6 +341,7 @@ export default async function InventoryAdminPage() {
     status: row.status,
     applicationNumber: row.application_number,
     applicationId: row.application_id,
+    applicationEncodedId: row.application_id !== null ? encodeId(row.application_id) : null,
     isDirectAllotment: Boolean(row.is_direct_allotment),
     paymentStatus: row.payment_status,
     paymentAmountPaise: row.payment_amount_paise,

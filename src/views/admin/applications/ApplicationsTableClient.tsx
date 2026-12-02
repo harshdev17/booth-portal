@@ -265,6 +265,7 @@ export default function ApplicationsTableClient({ applications, backToListUrl, s
                 <td className='w-36 py-3.5 px-4'>
                   <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${app.statusCfg.color}`}>
                     {app.statusCfg.label}
+                    {app.stall_number && <span className='ml-1 font-mono'>#{app.stall_number}</span>}
                   </span>
                   {Number(app.open_queries) > 0 && (
                     <p className='mt-1 text-[11px] font-semibold text-orange-700'>

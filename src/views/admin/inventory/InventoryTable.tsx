@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from 'react'
 
+import Link from 'next/link'
+
 import {
   AlertTriangleIcon,
   ArrowDownIcon,
@@ -88,6 +90,7 @@ export type ShopUnitRowData = {
     | 'rejected'
   applicationNumber: string | null
   applicationId: number | null
+  applicationEncodedId?: string | null
   isDirectAllotment?: boolean
   paymentStatus?: string | null
   paymentAmountPaise?: number | null
@@ -2964,7 +2967,16 @@ const InventoryTable = ({
                   <TableCell className='text-xs'>
                     {row.applicationNumber ? (
                       <div className='flex flex-col gap-0.5'>
-                        <span className='font-mono font-medium text-slate-800 dark:text-slate-200'>{row.applicationNumber}</span>
+                        {row.applicationEncodedId ? (
+                          <Link
+                            href={`/admin/applications/${row.applicationEncodedId}`}
+                            className='font-mono font-medium text-slate-800 dark:text-slate-200 hover:underline hover:text-[#0c2847]'
+                          >
+                            {row.applicationNumber}
+                          </Link>
+                        ) : (
+                          <span className='font-mono font-medium text-slate-800 dark:text-slate-200'>{row.applicationNumber}</span>
+                        )}
                         {row.isDirectAllotment && (
                           <span className='inline-flex items-center gap-1 text-[10px] text-purple-700 font-semibold'>
                             <span className='size-1.5 rounded-full bg-purple-600'></span> Direct Allotment
