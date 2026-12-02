@@ -243,7 +243,15 @@ export async function POST(request: Request) {
       const isPaymentRequired = categoryPaymentEnabled && categoryAllotmentPaise > 0
       const appStatus = isPaymentRequired ? 'payment_required' : 'allotted'
       const shopStatus = isPaymentRequired ? 'reserved' : 'allotted'
-      const directPaymentStatus = isPaymentRequired ? 'pending' : 'exempt'
+
+      // direct_allotments.payment_status is ENUM('not_required', 'pending',
+      // 'paid') — 'exempt' is NOT a valid value for this column (it's only
+      // ever used as a UI-inferred display label elsewhere, never a real
+      // enum member here or on payments.status). Inserting it silently
+      // stored '' (empty string) instead — confirmed live, 2026-12-02: a
+      // free direct allotment showed a spurious "Overdue" badge forever,
+      // since '' never matches the is_payment_overdue exclusion list.
+      const directPaymentStatus = isPaymentRequired ? 'pending' : 'not_required'
       const representativeName = contactPerson || allotteeName
 
       const aadhaarCiphertext = encryptAadhaar(aadhaarNumber)

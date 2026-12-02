@@ -201,7 +201,14 @@ export default async function InventoryAdminPage() {
               (
                 COALESCE(c.allotment_payment_deadline_at, c.auction_final_payment_deadline_at) IS NOT NULL
                 AND COALESCE(c.allotment_payment_deadline_at, c.auction_final_payment_deadline_at) < NOW()
-                AND COALESCE(p.status, da.payment_status) NOT IN ('paid', 'success', 'exempt')
+                -- 'not_required' is direct_allotments.payment_status' real
+                -- "no payment needed" value — 'exempt' was never a valid
+                -- value for that column (it's only ever a UI-inferred label
+                -- elsewhere), so this previously missed it entirely; an
+                -- already-"Allotted", no-payment-needed direct allotment
+                -- kept showing as overdue past its category deadline
+                -- (confirmed live, 2026-12-02).
+                AND COALESCE(p.status, da.payment_status) NOT IN ('paid', 'success', 'exempt', 'not_required')
               ) AS is_payment_overdue,
               su.created_at
        FROM shop_units su

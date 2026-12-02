@@ -16,7 +16,7 @@ type Active = {
   email: string | null
   work_purpose: string | null
   payment_amount_paise: number
-  payment_status: 'exempt' | 'pending' | 'paid'
+  payment_status: 'not_required' | 'pending' | 'paid'
   application_id: number | null
   application_number: string | null
   notes: string | null

@@ -59,7 +59,10 @@ export async function POST(request: Request) {
   const isPaymentRequired = paymentAmountPaise > 0
   const appStatus = isPaymentRequired ? 'payment_required' : 'allotted'
   const shopStatus = isPaymentRequired ? 'reserved' : 'allotted'
-  const directPaymentStatus = isPaymentRequired ? 'pending' : 'exempt'
+
+  // See the matching comment in api/admin/inventory/route.ts — 'exempt' is
+  // not a valid direct_allotments.payment_status enum value.
+  const directPaymentStatus = isPaymentRequired ? 'pending' : 'not_required'
   const representativeName = contactPerson || allotteeName
 
   try {
