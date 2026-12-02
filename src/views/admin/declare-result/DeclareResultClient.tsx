@@ -16,16 +16,34 @@ import type { ResultHistoryEntry, ResultRowView, ResultSheetPreview } from '@/li
 
 type RowError = { rowNumber: number; message: string }
 
+type ExternalTab = {
+  categoryId: number
+  categoryName: string
+  pending: ResultRowView[]
+  declared: ResultRowView[]
+  history: ResultHistoryEntry[]
+}
+
 type Props = {
   drawPending: ResultRowView[]
   drawDeclared: ResultRowView[]
+  drawHistory: ResultHistoryEntry[]
   auctionPending: ResultRowView[]
   auctionDeclared: ResultRowView[]
-  history: ResultHistoryEntry[]
+  auctionHistory: ResultHistoryEntry[]
+  externalTabs: ExternalTab[]
   tableMissing: boolean
 }
 
-type ResultPurpose = 'draw_allotment' | 'auction_result'
+type ResultPurpose = 'draw_allotment' | 'auction_result' | 'external_category_allotment'
+
+// Each tab the page can be on: the 2 fixed purposes, or one of N dynamic
+// external-apply categories (Saras Jyotisar, Mela Ground, ...), each its
+// own tab with its own pending/declared/history — not one combined tab
+// (confirmed live, 2026-11-30: "ye to ek hi mai kar diya bhai").
+type ActiveTab = { kind: 'draw_allotment' } | { kind: 'auction_result' } | { kind: 'external'; categoryId: number }
+
+const tabKey = (tab: ActiveTab) => (tab.kind === 'external' ? `external:${tab.categoryId}` : tab.kind)
 
 const HISTORY_LABELS: Record<string, string> = {
   'result.sheet_uploaded': 'Sheet uploaded',
@@ -293,16 +311,18 @@ const ResultTable = ({ rows, showDeclaredAt, actions }: { rows: ResultRowView[];
             {actions && (
               <TableCell className='text-right'>
                 <div className='inline-flex gap-1'>
-                  <Button
-                    type='button'
-                    size='sm'
-                    variant='outline'
-                    disabled={actions.busyRowId === row.id}
-                    onClick={() => actions.onEdit(row)}
-                  >
-                    <PencilIcon className='size-3.5' />
-                    Edit
-                  </Button>
+                  {row.purpose !== 'external_category_allotment' && (
+                    <Button
+                      type='button'
+                      size='sm'
+                      variant='outline'
+                      disabled={actions.busyRowId === row.id}
+                      onClick={() => actions.onEdit(row)}
+                    >
+                      <PencilIcon className='size-3.5' />
+                      Edit
+                    </Button>
+                  )}
                   <Button
                     type='button'
                     size='sm'
@@ -324,12 +344,36 @@ const ResultTable = ({ rows, showDeclaredAt, actions }: { rows: ResultRowView[];
   </div>
 )
 
-const DeclareResultClient = ({ drawPending, drawDeclared, auctionPending, auctionDeclared, history, tableMissing }: Props) => {
+const DeclareResultClient = ({
+  drawPending,
+  drawDeclared,
+  drawHistory,
+  auctionPending,
+  auctionDeclared,
+  auctionHistory,
+  externalTabs,
+  tableMissing
+}: Props) => {
   const router = useRouter()
   const fileRef = useRef<HTMLInputElement>(null)
-  const [purpose, setPurpose] = useState<ResultPurpose>('draw_allotment')
-  const pending = purpose === 'auction_result' ? auctionPending : drawPending
-  const declared = purpose === 'auction_result' ? auctionDeclared : drawDeclared
+  const [activeTab, setActiveTab] = useState<ActiveTab>({ kind: 'draw_allotment' })
+
+  const purpose: ResultPurpose = activeTab.kind === 'external' ? 'external_category_allotment' : activeTab.kind
+  const activeExternalTab = activeTab.kind === 'external' ? externalTabs.find(t => t.categoryId === activeTab.categoryId) : undefined
+
+  const pending =
+    activeTab.kind === 'auction_result' ? auctionPending : activeTab.kind === 'external' ? (activeExternalTab?.pending ?? []) : drawPending
+
+  const declared =
+    activeTab.kind === 'auction_result'
+      ? auctionDeclared
+      : activeTab.kind === 'external'
+        ? (activeExternalTab?.declared ?? [])
+        : drawDeclared
+
+  const history =
+    activeTab.kind === 'auction_result' ? auctionHistory : activeTab.kind === 'external' ? (activeExternalTab?.history ?? []) : drawHistory
+
   const [isUploading, setIsUploading] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [rowErrors, setRowErrors] = useState<RowError[]>([])
@@ -434,6 +478,8 @@ const DeclareResultClient = ({ drawPending, drawDeclared, auctionPending, auctio
       formData.append('action', 'preview')
       formData.append('purpose', purpose)
 
+      if (activeTab.kind === 'external') formData.append('categoryId', String(activeTab.categoryId))
+
       const response = await fetch('/api/admin/declare-result', { method: 'POST', body: formData })
       const body = await response.json().catch(() => ({}))
 
@@ -467,6 +513,8 @@ const DeclareResultClient = ({ drawPending, drawDeclared, auctionPending, auctio
       formData.append('file', file)
       formData.append('action', 'stage')
       formData.append('purpose', purpose)
+
+      if (activeTab.kind === 'external') formData.append('categoryId', String(activeTab.categoryId))
 
       const response = await fetch('/api/admin/declare-result', { method: 'POST', body: formData })
       const body = await response.json().catch(() => ({}))
@@ -559,34 +607,48 @@ const DeclareResultClient = ({ drawPending, drawDeclared, auctionPending, auctio
 
   return (
     <div className='flex flex-col gap-6'>
-      <div className='flex items-center gap-1.5 rounded-lg border bg-muted/30 p-1.5 w-fit'>
+      <div className='flex flex-wrap items-center gap-1.5 rounded-lg border bg-muted/30 p-1.5 w-fit'>
         <button
           type='button'
-          onClick={() => setPurpose('draw_allotment')}
+          onClick={() => setActiveTab({ kind: 'draw_allotment' })}
           className={`rounded-md px-3.5 py-1.5 text-sm font-semibold transition ${
-            purpose === 'draw_allotment' ? 'bg-[#0c2847] text-white shadow-xs' : 'text-muted-foreground hover:text-foreground'
+            activeTab.kind === 'draw_allotment' ? 'bg-[#0c2847] text-white shadow-xs' : 'text-muted-foreground hover:text-foreground'
           }`}
         >
           Draw / Manual Allotment
         </button>
         <button
           type='button'
-          onClick={() => setPurpose('auction_result')}
+          onClick={() => setActiveTab({ kind: 'auction_result' })}
           className={`rounded-md px-3.5 py-1.5 text-sm font-semibold transition ${
-            purpose === 'auction_result' ? 'bg-[#0c2847] text-white shadow-xs' : 'text-muted-foreground hover:text-foreground'
+            activeTab.kind === 'auction_result' ? 'bg-[#0c2847] text-white shadow-xs' : 'text-muted-foreground hover:text-foreground'
           }`}
         >
           Auction Result
         </button>
+        {externalTabs.map(tab => (
+          <button
+            key={tab.categoryId}
+            type='button'
+            onClick={() => setActiveTab({ kind: 'external', categoryId: tab.categoryId })}
+            className={`rounded-md px-3.5 py-1.5 text-sm font-semibold transition ${
+              tabKey(activeTab) === `external:${tab.categoryId}` ? 'bg-[#0c2847] text-white shadow-xs' : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            {tab.categoryName}
+          </button>
+        ))}
       </div>
 
       <Card className='shadow-xs'>
         <CardHeader>
           <CardTitle className='text-base'>1. Upload Result Sheet</CardTitle>
           <CardDescription>
-            {purpose === 'auction_result'
+            {activeTab.kind === 'auction_result'
               ? 'One row per winner: Booth/Stall No., Single/Double, Category, Direction, Application Number, Final Auction Amount. Only applications currently "Auction Fee Paid" can be given a booth. Booths not yet in inventory are added. Uploading a new sheet replaces the current pending auction sheet. Nobody is notified at this step.'
-              : 'One row per booth: Booth/Stall No., Single/Double, Category, Direction, Application Number. Only Approved applications can be given a booth. Booths not yet in inventory are added. Uploading a new sheet replaces the current pending one. Nobody is notified at this step.'}
+              : activeTab.kind === 'external'
+                ? `For ${activeExternalTab?.categoryName ?? 'this category'}, applicants apply via an external Google Form — there is no existing application yet, so this sheet creates one per row. One row per applicant: Booth/Stall No., full applicant detail (name, father/husband name, Aadhaar, address, mobile, email, etc.) and a Payment Amount (0 for free). A fresh IGM application number is generated on save. Uploading a new sheet replaces the current pending one for this category. Nobody is notified at this step.`
+                : 'One row per booth: Booth/Stall No., Single/Double, Category, Direction, Application Number. Only Approved applications can be given a booth. Booths not yet in inventory are added. Uploading a new sheet replaces the current pending one. Nobody is notified at this step.'}
           </CardDescription>
         </CardHeader>
         <CardContent className='flex flex-col gap-3'>
@@ -594,7 +656,14 @@ const DeclareResultClient = ({ drawPending, drawDeclared, auctionPending, auctio
             <Button
               type='button'
               variant='outline'
-              render={<a href={`/api/admin/declare-result?purpose=${purpose}`} download />}
+              render={
+                <a
+                  href={`/api/admin/declare-result?purpose=${purpose}${
+                    activeTab.kind === 'external' ? `&categoryName=${encodeURIComponent(activeExternalTab?.categoryName ?? '')}` : ''
+                  }`}
+                  download
+                />
+              }
             >
               <DownloadIcon className='size-4' />
               Download Template
@@ -912,7 +981,7 @@ const DeclareResultClient = ({ drawPending, drawDeclared, auctionPending, auctio
                           >
                             {row.isPaymentRequired ? 'Payment Required' : 'Allotted (₹0 Fee)'}
                           </span>
-                          {purpose === 'auction_result' && row.finalAmountPaise != null && (
+                          {(purpose === 'auction_result' || purpose === 'external_category_allotment') && row.finalAmountPaise != null && (
                             <span className='ml-1 font-mono text-[10px] font-bold text-slate-700'>
                               ₹{(row.finalAmountPaise / 100).toLocaleString('en-IN')}
                             </span>
