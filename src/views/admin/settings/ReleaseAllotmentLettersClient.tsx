@@ -27,6 +27,20 @@ type ReleasableApplication = {
   representativeName: string
   stallNumber: string
   categoryName: string
+  paymentAmountPaise: number | null
+  paymentStatus: string | null
+}
+
+// Every application on this page is already 'allotted' (see
+// listReleasableApplications), so payment here only ever reads as actually
+// paid or never required — never pending/failed, which would have kept the
+// stall at 'reserved' and out of this list entirely.
+function formatPayment(app: ReleasableApplication): string {
+  if (!app.paymentAmountPaise) return 'Not Required'
+
+  const rupees = (app.paymentAmountPaise / 100).toLocaleString('en-IN')
+
+  return `₹${rupees} Paid`
 }
 
 const ReleaseAllotmentLettersClient = ({ categories }: { categories: Array<{ id: number; name: string }> }) => {
@@ -225,6 +239,7 @@ const ReleaseAllotmentLettersClient = ({ categories }: { categories: Array<{ id:
                     <TableHead>Applicant</TableHead>
                     <TableHead>Stall</TableHead>
                     <TableHead>Category</TableHead>
+                    <TableHead>Payment</TableHead>
                     <TableHead className='text-right'>Action</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -241,6 +256,7 @@ const ReleaseAllotmentLettersClient = ({ categories }: { categories: Array<{ id:
                       <TableCell>{app.representativeName}</TableCell>
                       <TableCell className='font-mono'>{app.stallNumber}</TableCell>
                       <TableCell className='text-sm text-muted-foreground'>{app.categoryName}</TableCell>
+                      <TableCell className='text-sm'>{formatPayment(app)}</TableCell>
                       <TableCell className='text-right'>
                         <Button
                           type='button'

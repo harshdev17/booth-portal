@@ -30,6 +30,8 @@ export type ReleasableApplicationRow = {
   stall_number: string
   category_id: number
   category_name: string
+  payment_amount_paise: number | null
+  payment_status: string | null
 }
 
 /**
@@ -59,12 +61,24 @@ export async function listReleasableApplications(
   return query<ReleasableApplicationRow[]>(
     `SELECT a.id, a.application_number, a.representative_name, a.mobile_number, a.email,
             COALESCE(su.stall_number, da_su.stall_number) AS stall_number,
-            a.category_id, c.name AS category_name
+            a.category_id, c.name AS category_name,
+            COALESCE(p.amount_paise, da.payment_amount_paise) AS payment_amount_paise,
+            COALESCE(p.status, da.payment_status) AS payment_status
      FROM applications a
      JOIN categories c ON c.id = a.category_id
      LEFT JOIN shop_units su ON su.allotted_to_application_id = a.id
      LEFT JOIN direct_allotments da ON da.application_id = a.id AND da.status = 'active'
      LEFT JOIN shop_units da_su ON da_su.id = da.shop_unit_id
+     LEFT JOIN (
+       SELECT p1.application_id, p1.status, p1.amount_paise
+       FROM payments p1
+       JOIN (
+         SELECT application_id, MAX(id) AS max_id
+         FROM payments
+         WHERE purpose IN ('pay_now', 'auction_final')
+         GROUP BY application_id
+       ) p_max ON p_max.max_id = p1.id
+     ) p ON p.application_id = a.id
      WHERE a.allotment_letter_released_at IS NULL
        AND COALESCE(su.stall_number, da_su.stall_number) IS NOT NULL
        -- A stall's own status, not just having a stall_number, says whether

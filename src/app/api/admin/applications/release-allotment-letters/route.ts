@@ -43,7 +43,9 @@ export async function GET(request: Request) {
         applicationNumber: a.application_number,
         representativeName: a.representative_name,
         stallNumber: a.stall_number,
-        categoryName: a.category_name
+        categoryName: a.category_name,
+        paymentAmountPaise: a.payment_amount_paise,
+        paymentStatus: a.payment_status
       }))
     })
   } catch (error) {
