@@ -21,14 +21,18 @@ const AADHAAR_VIEW_ACTION = 'application.aadhaar_viewed'
 
 // Same noise problem as Aadhaar views — these just record someone PREVIEWING
 // or DOWNLOADING something that already happened (a document, a receipt, a
-// summary, an allotment letter), not an actual change to the application.
-// Hidden by default alongside Aadhaar views under their own toggle.
+// summary, an allotment letter), or ticking one checklist box while
+// reviewing (field_checked fires once PER FIELD during approval — 20+ rows
+// for one approval, confirmed live 2026-12-03) — none of these is an actual
+// change to the application. Hidden by default alongside Aadhaar views
+// under their own toggle.
 const DOCUMENT_VIEW_ACTIONS = new Set([
   'document.previewed',
   'document.version_previewed',
   'application.receipt_downloaded',
   'application.summary_downloaded',
-  'application.allotment_letter_downloaded'
+  'application.allotment_letter_downloaded',
+  'application.field_checked'
 ])
 
 type AuditEntry = {
@@ -477,7 +481,7 @@ const ApplicationHistoryTab = ({ history }: { history: HistoryTimelineItem[] }) 
             {viewsAndDownloadsCount > 0 && (
               <div className='flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5'>
                 <span className='text-xs text-slate-600'>
-                  Show Aadhaar/document views &amp; downloads <span className='text-slate-400'>({viewsAndDownloadsCount})</span>
+                  Show Aadhaar/document views, downloads &amp; checklist ticks <span className='text-slate-400'>({viewsAndDownloadsCount})</span>
                 </span>
                 <Switch checked={showViewsAndDownloads} onCheckedChange={setShowViewsAndDownloads} className='scale-90' />
               </div>
