@@ -1897,6 +1897,36 @@ export async function declareResult(batchId: string, declaredByUserId: number, i
     }
   }).catch(error => logServerError('result.declare.audit', error, { batchId }))
 
+  // One audit entry PER application too, in addition to the combined
+  // "result.declared" batch entry above — that batch entry is logged
+  // against entityType 'result_batch' with the batch's own id, which an
+  // application's own Audit Trail page has no way to find (it only looks
+  // for entries scoped to its own id, or shop_unit/direct_allotment entries
+  // naming its applicationNumber). Confirmed live, 2026-12-03: an
+  // application allotted via Declare Result on 2026-11-20 had no allotment
+  // event anywhere on its own Audit Trail at all — it jumped straight from
+  // "Application approved" to "Payment reminder sent" to "Allotment
+  // cancelled", with no record of which stall it was ever given. Logged
+  // against entityType 'application' + this application's own id, exactly
+  // like every other status-changing action on this page, so it shows up
+  // the normal way with no query changes needed on the reading side.
+  for (const row of applied) {
+    await logAudit({
+      actorUserId: declaredByUserId,
+      actorRoleKey: null,
+      action: 'result.declared',
+      module: 'allotment',
+      entityType: 'application',
+      entityId: String(row.application_id),
+      ipAddress,
+      newValue: {
+        stallNumber: row.stall_number,
+        status: row.isPaymentRequired ? 'payment_required' : 'allotted',
+        purpose: row.purpose
+      }
+    }).catch(error => logServerError('result.declare.audit.per_application', error, { batchId, applicationId: row.application_id }))
+  }
+
   // Not awaited: the declaration is already committed, and sending to every
   // applicant can take a while. Runs 5 at a time so a large sheet doesn't
   // flood the DB pool (each send writes notification_log rows); every send
