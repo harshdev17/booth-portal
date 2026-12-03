@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   AlertCircleIcon,
+  AlertTriangleIcon,
   CheckCircle2Icon,
   ChevronDownIcon,
   DownloadIcon,
@@ -60,6 +61,7 @@ type ImportResponse = {
   directAllotted?: number
   reservedForPayment?: number
   availableCount?: number
+  skippedAllotted?: number
 }
 
 type Step = 'select' | 'validated' | 'importing' | 'done'
@@ -90,6 +92,7 @@ const ImportInventoryDialog = ({ validCategoryNames }: { validCategoryNames: str
     directAllotted: number
     reservedPayment: number
     available: number
+    skippedAllotted: number
   } | null>(null)
 
   const [isLoading, setIsLoading] = useState(false)
@@ -183,7 +186,8 @@ const ImportInventoryDialog = ({ validCategoryNames }: { validCategoryNames: str
         updated: body.updated ?? 0,
         directAllotted: body.directAllotted ?? 0,
         reservedPayment: body.reservedForPayment ?? 0,
-        available: body.availableCount ?? 0
+        available: body.availableCount ?? 0,
+        skippedAllotted: body.skippedAllotted ?? 0
       })
       setStep('done')
       router.refresh()
@@ -408,6 +412,21 @@ const ImportInventoryDialog = ({ validCategoryNames }: { validCategoryNames: str
                   {importSummary.reservedPayment > 0 && <p>• {importSummary.reservedPayment} stall(s) reserved for payment</p>}
                   {importSummary.available > 0 && <p>• {importSummary.available} stall(s) available for draw/allotment</p>}
                 </div>
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {step === 'done' && importSummary && importSummary.skippedAllotted > 0 && (
+            <Alert className='border-amber-200 bg-amber-50 text-amber-900 py-3 mt-2'>
+              <AlertTriangleIcon className='size-4 text-amber-700' />
+              <AlertDescription className='text-xs'>
+                <div className='font-bold text-sm'>
+                  {importSummary.skippedAllotted} stall(s) skipped — already allotted
+                </div>
+                <p className='mt-1 text-amber-800'>
+                  These stalls already have a real (often paid) allottee, so their status was left untouched to avoid
+                  overwriting a live allotment. Edit them individually if you need to change their type/direction/category.
+                </p>
               </AlertDescription>
             </Alert>
           )}

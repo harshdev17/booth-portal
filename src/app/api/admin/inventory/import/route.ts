@@ -325,6 +325,7 @@ export async function POST(request: Request) {
 
     let insertedCount = 0
     let updatedCount = 0
+    let skippedAllottedCount = 0
 
     await withTransaction(async (txQuery: TransactionQuery) => {
       for (const row of resolvedRows) {
@@ -340,6 +341,22 @@ export async function POST(request: Request) {
           )
           shopUnitId = insertRes.insertId
           insertedCount++
+        } else if (existing.status === 'allotted' && !row.isDirectAllotment) {
+          // This stall is already allotted to a real (often already-paid)
+          // applicant, and this row carries no direct-allotment candidate
+          // data of its own (just a plain status/category row) — almost
+          // certainly a stale sheet re-uploading an old snapshot from before
+          // this stall was allotted. Blindly overwriting status here would
+          // silently knock an allotted+paid stall back to a "reserved"-style
+          // status with no audit trail pointing at why (confirmed live,
+          // 2026-12-01: stalls 108/109, already paid and 'allotted', were
+          // reset to 'reserved_for_direct_allotment' by exactly this path).
+          // Skip the shop_units row entirely — category/type/direction edits
+          // for an allotted stall belong in the dedicated Edit flow, which
+          // explicitly guards this (see EDITABLE_STATUSES in [id]/route.ts).
+          shopUnitId = existing.id
+          skippedAllottedCount++
+          continue
         } else {
           shopUnitId = existing.id
           await txQuery(
@@ -504,6 +521,7 @@ export async function POST(request: Request) {
         availableCount,
         reservedForDirect: reservedDirectCount,
         totalRows: resolvedRows.length,
+        skippedAllotted: skippedAllottedCount,
         stallNumbers: resolvedRows.map(r => r.stallNumber)
       }
     })
@@ -518,7 +536,7 @@ export async function POST(request: Request) {
       reservedForPayment: reservedPaymentCount,
       availableCount,
       reservedDirectCount,
-      skippedAllotted: 0
+      skippedAllotted: skippedAllottedCount
     })
   } catch (error) {
     logServerError('api.admin.inventory.import', error)

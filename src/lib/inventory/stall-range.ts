@@ -19,9 +19,14 @@
  * is the single-point span [101, 101]; a genuine combined range like
  * "103-105" is [103, 105]. A "<main>-<sub>" suffix like "270-1" (second
  * number not larger than the first) is NOT a range — see the note above —
- * so it's also treated as a single-point span at its first number.
+ * so it's also treated as a single-point span at its first number, with
+ * `suffix` set to the second number so two different sub-units of the same
+ * main number ("270-1" vs "270-2") are distinguishable — see
+ * `stallSpansOverlap` below.
  */
-export function parseStallSpan(stallNumber: string | null | undefined): { start: number; end: number } | null {
+export function parseStallSpan(
+  stallNumber: string | null | undefined
+): { start: number; end: number; suffix: number | null } | null {
   if (!stallNumber) return null
 
   const trimmed = stallNumber.trim()
@@ -31,9 +36,9 @@ export function parseStallSpan(stallNumber: string | null | undefined): { start:
     const first = Number(rangeMatch[1])
     const second = Number(rangeMatch[2])
 
-    if (second > first) return { start: first, end: second }
+    if (second > first) return { start: first, end: second, suffix: null }
 
-    return { start: first, end: first }
+    return { start: first, end: first, suffix: second }
   }
 
   const singleMatch = trimmed.match(/^(\d+)$/)
@@ -41,18 +46,31 @@ export function parseStallSpan(stallNumber: string | null | undefined): { start:
   if (singleMatch) {
     const value = Number(singleMatch[1])
 
-    return { start: value, end: value }
+    return { start: value, end: value, suffix: null }
   }
 
   return null
 }
 
-/** Whether two stall_number values' numeric spans overlap at all. */
+/**
+ * Whether two stall_number values' numeric spans overlap at all. Two
+ * "<main>-<sub>" suffix-style numbers sharing the same main number (e.g.
+ * "270-1" and "270-2") are DIFFERENT physical booths, not a clash — they
+ * only overlap if their sub-numbers also match (confirmed live, 2026-12-03:
+ * "270-1" existing as 'allotted' wrongly blocked adding "270-2" as a brand
+ * new, distinct stall). A suffix-style number still correctly overlaps a
+ * genuine range or plain number that covers its main number (e.g. "270-1"
+ * vs a combined range "268-272", or vs a plain "270").
+ */
 export function stallSpansOverlap(a: string | null | undefined, b: string | null | undefined): boolean {
   const spanA = parseStallSpan(a)
   const spanB = parseStallSpan(b)
 
   if (!spanA || !spanB) return false
+
+  if (spanA.suffix !== null && spanB.suffix !== null && spanA.start === spanB.start) {
+    return spanA.suffix === spanB.suffix
+  }
 
   return spanA.start <= spanB.end && spanB.start <= spanA.end
 }
