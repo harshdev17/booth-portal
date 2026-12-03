@@ -271,12 +271,37 @@ export async function GET(
           badgeColor: 'amber'
         })
       } else if (log.action === 'inventory.updated') {
+        // previous_value/new_value (api/admin/inventory/[id]/route.ts) carry
+        // real field-level before/after data — list only what actually
+        // changed, instead of the generic "updated stall configuration or
+        // status" text that told an admin nothing (reported live,
+        // 2026-12-03).
+        const prev = (log.previous_value ?? {}) as Record<string, unknown>
+        const next = (log.new_value ?? {}) as Record<string, unknown>
+
+        const FIELD_LABELS: Record<string, string> = {
+          stallNumber: 'Booth/Stall No.',
+          shopType: 'Type',
+          direction: 'Direction',
+          emdAmountPaise: 'Stall Amount',
+          status: 'Status'
+        }
+
+        const changes = Object.keys(FIELD_LABELS)
+          .filter(key => key in prev && key in next && String(prev[key] ?? '') !== String(next[key] ?? ''))
+          .map(key => {
+            const from = key === 'emdAmountPaise' ? `₹${Number(prev[key] ?? 0) / 100}` : String(prev[key] ?? '—')
+            const to = key === 'emdAmountPaise' ? `₹${Number(next[key] ?? 0) / 100}` : String(next[key] ?? '—')
+
+            return `${FIELD_LABELS[key]}: "${from}" → "${to}"`
+          })
+
         events.push({
           id: `audit-update-${log.id}`,
           timestamp: log.created_at,
           action: 'inventory.updated',
           title: `Stall Details Updated`,
-          description: `Admin updated stall configuration or status.`,
+          description: changes.length > 0 ? changes.join('; ') : `Admin updated stall configuration or status.`,
           actorName: log.actor_name,
           badgeColor: 'slate'
         })
