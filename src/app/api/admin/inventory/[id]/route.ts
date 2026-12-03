@@ -134,15 +134,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       return NextResponse.json({ error: `Unknown category: "${categoryName}".` }, { status: 400 })
     }
 
-    // A non-public (draft) category's stalls are for Direct Allotment only
-    // by definition — never trust the client to have hidden "Available" in
-    // its own dropdown (CLAUDE.md §15); re-check here independently.
-    if (status === 'available' && categoryRows[0].status !== 'open') {
-      return NextResponse.json(
-        { error: 'This category is not public — its stalls cannot be set to Available. Use Reserved for Direct Allotment instead.' },
-        { status: 400 }
-      )
-    }
+    // This used to block setting 'available' on a non-public (draft)
+    // category's stall here, independently of the client's own dropdown.
+    // Removed per explicit request (2026-12-03) to match bulk-status/
+    // route.ts, which never had this check — the single-stall Edit dialog
+    // and the bulk status-change dropdown should behave the same way.
 
     const duplicateRows = await query<Array<{ id: number }>>(
       `SELECT id FROM shop_units WHERE stall_number = ? AND id != ? LIMIT 1`,

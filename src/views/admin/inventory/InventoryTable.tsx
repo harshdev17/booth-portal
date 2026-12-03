@@ -3437,14 +3437,15 @@ const InventoryTable = ({
                     <SelectValue>{STATUS_CONFIG[editForm.status].label}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    {/* "Available" is hidden for a non-public (auto-created,
-                        draft) category's stall — such a category's stalls
-                        are for Direct Allotment only by definition, since it
-                        was never set up with the fees/guidelines/schedule a
-                        public application needs. */}
-                    {EDITABLE_EDIT_STATUSES.filter(
-                      status => status !== 'available' || editingRow?.categoryIsPublic !== false
-                    ).map(status => (
+                    {/* "Available" used to be hidden here for a non-public
+                        (auto-created, draft) category's stall — such a
+                        category's stalls are for Direct Allotment only by
+                        definition, since it was never set up with the fees/
+                        guidelines/schedule a public application needs. Shown
+                        unconditionally now (per explicit request, 2026-12-03)
+                        to match the bulk status-change dropdown, which never
+                        had this filter. */}
+                    {EDITABLE_EDIT_STATUSES.map(status => (
                       <SelectItem key={status} value={status}>
                         {STATUS_CONFIG[status].label}
                       </SelectItem>
