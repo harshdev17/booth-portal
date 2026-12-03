@@ -26,28 +26,39 @@ export async function GET(
       return NextResponse.json({ error: 'Invalid booth/stall unit ID.' }, { status: 400 })
     }
 
-    // Run all data lookups concurrently in a single Promise.all on indexed fields
-    const [units, directAllotments, drawAllotments, auditLogs, notifications] = await Promise.all([
-      query<
-        Array<{
-          id: number
-          stall_number: string
-          shop_type: string
-          direction: string | null
-          emd_amount_paise: number | null
-          status: string
-          category_name: string
-          created_at: string
-        }>
-      >(
-        `SELECT su.id, su.stall_number, su.shop_type, su.direction, su.emd_amount_paise,
-                su.status, c.name AS category_name, su.created_at
-         FROM shop_units su
-         JOIN categories c ON c.id = su.category_id
-         WHERE su.id = ?
-         LIMIT 1`,
-        [shopUnitId]
-      ),
+    // Fetched alone, first — its stall_number is needed below to search for
+    // this stall's draw-result declaration (declareResult() audit-logs one
+    // entry per BATCH, entityType 'result_batch', never per shop_unit — see
+    // resultDeclarations below), so it can't run inside the same Promise.all.
+    const units = await query<
+      Array<{
+        id: number
+        stall_number: string
+        shop_type: string
+        direction: string | null
+        emd_amount_paise: number | null
+        status: string
+        category_name: string
+        created_at: string
+      }>
+    >(
+      `SELECT su.id, su.stall_number, su.shop_type, su.direction, su.emd_amount_paise,
+              su.status, c.name AS category_name, su.created_at
+       FROM shop_units su
+       JOIN categories c ON c.id = su.category_id
+       WHERE su.id = ?
+       LIMIT 1`,
+      [shopUnitId]
+    )
+
+    const unitForLookup = units[0]
+
+    if (!unitForLookup) {
+      return NextResponse.json({ error: 'Booth/stall unit not found.' }, { status: 404 })
+    }
+
+    // Run the remaining lookups concurrently on indexed fields
+    const [directAllotments, drawAllotments, auditLogs, notifications, resultDeclarations] = await Promise.all([
       query<
         Array<{
           id: number
@@ -130,14 +141,26 @@ export async function GET(
          ORDER BY nl.created_at DESC
          LIMIT 30`,
         [shopUnitId, shopUnitId, shopUnitId]
+      ),
+      query<
+        Array<{
+          id: number
+          actor_name: string | null
+          created_at: string
+          new_value: { stalls?: Array<{ stall: string; applicationNumber: string | null }> } | null
+        }>
+      >(
+        `SELECT al.id, u.full_name AS actor_name, al.created_at, al.new_value
+         FROM audit_logs al
+         LEFT JOIN users u ON u.id = al.actor_user_id
+         WHERE al.action = 'result.declared' AND al.module = 'allotment'
+           AND JSON_SEARCH(al.new_value, 'one', ?, NULL, '$.stalls[*].stall') IS NOT NULL
+         ORDER BY al.created_at DESC`,
+        [unitForLookup.stall_number]
       )
     ])
 
-    const unit = units[0]
-    if (!unit) {
-      return NextResponse.json({ error: 'Booth/stall unit not found.' }, { status: 404 })
-    }
-
+    const unit = unitForLookup
     const events: TimelineEvent[] = []
 
     // Creation event
@@ -181,6 +204,28 @@ export async function GET(
         title: `Draw Allocation: ${d.representative_name ?? 'Candidate'}`,
         description: `Stall allocated via Draw Process to ${d.representative_name ?? 'Candidate'} (App: ${d.application_number ?? '—'}). Status: ${d.status}.`,
         actorName: 'Draw Allocation Engine',
+        badgeColor: 'green'
+      })
+    }
+
+    // declareResult() (manual/auction result-declaration sheet, the admin
+    // "Declare Result" flow) never writes a draw_allocations row and never
+    // logs a shop_unit-scoped audit entry for the allotment itself — only
+    // one batch-scoped 'result.declared' entry covering every stall in that
+    // upload. Without this, a stall allotted this way (then later
+    // cancelled) showed "Created" straight to "Cancelled" with the actual
+    // allotment missing entirely from its timeline (reported live,
+    // 2026-12-03).
+    for (const rd of resultDeclarations) {
+      const matched = rd.new_value?.stalls?.find(s => s.stall === unit.stall_number)
+
+      events.push({
+        id: `result-declared-${rd.id}`,
+        timestamp: rd.created_at,
+        action: 'result.declared',
+        title: `Allotted via Declare Result`,
+        description: `Stall allocated via the Declare Result upload${matched?.applicationNumber ? ` to ${matched.applicationNumber}` : ''}.`,
+        actorName: rd.actor_name,
         badgeColor: 'green'
       })
     }
