@@ -6,8 +6,30 @@ import { CheckCircle2Icon, MailIcon, MessageSquareIcon, SearchIcon, XCircleIcon 
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { getAuditActionLabel, getRoleDisplayName } from '@/lib/audit/action-labels'
 import { getApplicationStatusConfig } from '@/lib/applications/status-config'
+
+// "Aadhaar number viewed" fires every single time any admin opens this
+// application's Aadhaar reveal — often several times per review session —
+// so it dominates the timeline and buries the handful of actions that
+// actually describe what happened to the application (confirmed live,
+// 2026-12-03: 9 of this application's recent entries were all this one
+// action). Hidden by default; a toggle shows them back when genuinely
+// needed (e.g. auditing who viewed Aadhaar and when).
+const AADHAAR_VIEW_ACTION = 'application.aadhaar_viewed'
+
+// Same noise problem as Aadhaar views — these just record someone PREVIEWING
+// or DOWNLOADING something that already happened (a document, a receipt, a
+// summary, an allotment letter), not an actual change to the application.
+// Hidden by default alongside Aadhaar views under their own toggle.
+const DOCUMENT_VIEW_ACTIONS = new Set([
+  'document.previewed',
+  'document.version_previewed',
+  'application.receipt_downloaded',
+  'application.summary_downloaded',
+  'application.allotment_letter_downloaded'
+])
 
 type AuditEntry = {
   id: number
@@ -38,7 +60,18 @@ export type HistoryTimelineItem =
 // addition. Deliberately skips a few noisy/low-signal keys that are
 // already shown elsewhere on this page (IDs, filenames) to keep this
 // readable rather than exhaustive.
-const AUDIT_DIFF_SKIP_KEYS = new Set(['razorpayOrderId', 'razorpayPaymentId', 'filename', 'applicationNumber'])
+const AUDIT_DIFF_SKIP_KEYS = new Set([
+  'razorpayOrderId',
+  'razorpayPaymentId',
+  'filename',
+  'applicationNumber',
+  // Raw internal DB id — redundant on this page (we're already looking at
+  // this exact application) and meaningless to an admin reading the
+  // timeline; allottedToApplicationId is its companion field on the same
+  // audit entries.
+  'applicationId',
+  'allottedToApplicationId'
+])
 
 const CUSTOM_KEY_LABELS: Record<string, string> = {
   mobile_number: 'Mobile Number',
@@ -134,6 +167,25 @@ function renderAuditDiff(previousValue: unknown, newValue: unknown): ReactNode {
         // Suppress key if both old and new are completely empty
         if (isEmptyValue(oldVal) && isEmptyValue(newVal)) return null
         if (newVal === undefined && !hasOld) return null
+
+        // 0. STALL NUMBER — always shown even when identical before/after.
+        // allotment.cancelled and inventory.interchanged both carry the same
+        // stallNumber in previous_value and new_value (the stall itself
+        // doesn't change — only its status/allottee does), so the generic
+        // "identical values are hidden" rule below (case 8) would otherwise
+        // silently drop the one piece of information — WHICH booth this
+        // event is about — that actually matters on an application's own
+        // timeline (confirmed live, 2026-12-03: an "Allotment cancelled"
+        // entry showed Status and Application Id but no stall number at
+        // all).
+        if (key === 'stallNumber' && !isEmptyValue(newVal)) {
+          return (
+            <p key={key} className='text-xs text-slate-600'>
+              <span className='font-semibold text-slate-500'>Stall:</span>{' '}
+              <span className='font-semibold text-[#0c2847]'>{formatPrimitive(newVal)}</span>
+            </p>
+          )
+        }
 
         // 1. STATUS change with clean labels and colored transition
         if (key === 'status') {
@@ -382,14 +434,27 @@ function searchableText(item: HistoryTimelineItem): string {
  */
 const ApplicationHistoryTab = ({ history }: { history: HistoryTimelineItem[] }) => {
   const [searchTerm, setSearchTerm] = useState('')
+  const [showViewsAndDownloads, setShowViewsAndDownloads] = useState(false)
+  const [showNotifications, setShowNotifications] = useState(false)
+
+  const isViewOrDownloadEntry = (item: HistoryTimelineItem) =>
+    item.kind === 'audit' && (item.entry.action === AADHAAR_VIEW_ACTION || DOCUMENT_VIEW_ACTIONS.has(item.entry.action))
+
+  const viewsAndDownloadsCount = useMemo(() => history.filter(isViewOrDownloadEntry).length, [history])
+
+  const notificationCount = useMemo(() => history.filter(item => item.kind === 'notification').length, [history])
 
   const filtered = useMemo(() => {
     const term = searchTerm.trim().toLowerCase()
 
-    if (!term) return history
+    return history.filter(item => {
+      if (!showViewsAndDownloads && isViewOrDownloadEntry(item)) return false
+      if (!showNotifications && item.kind === 'notification') return false
+      if (!term) return true
 
-    return history.filter(item => searchableText(item).includes(term))
-  }, [history, searchTerm])
+      return searchableText(item).includes(term)
+    })
+  }, [history, searchTerm, showViewsAndDownloads, showNotifications])
 
   return (
     <Card className='shadow-xs'>
@@ -407,12 +472,38 @@ const ApplicationHistoryTab = ({ history }: { history: HistoryTimelineItem[] }) 
             className='h-8 pl-8 text-xs'
           />
         </div>
+        {(viewsAndDownloadsCount > 0 || notificationCount > 0) && (
+          <div className='mt-2 flex flex-col gap-1.5'>
+            {viewsAndDownloadsCount > 0 && (
+              <div className='flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5'>
+                <span className='text-xs text-slate-600'>
+                  Show Aadhaar/document views &amp; downloads <span className='text-slate-400'>({viewsAndDownloadsCount})</span>
+                </span>
+                <Switch checked={showViewsAndDownloads} onCheckedChange={setShowViewsAndDownloads} className='scale-90' />
+              </div>
+            )}
+            {notificationCount > 0 && (
+              <div className='flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5'>
+                <span className='text-xs text-slate-600'>
+                  Show WhatsApp/SMS/Email notifications <span className='text-slate-400'>({notificationCount})</span>
+                </span>
+                <Switch checked={showNotifications} onCheckedChange={setShowNotifications} className='scale-90' />
+              </div>
+            )}
+          </div>
+        )}
       </CardHeader>
       <CardContent>
         {history.length === 0 ? (
           <p className='py-8 text-center text-sm text-muted-foreground'>No history for this application yet.</p>
         ) : filtered.length === 0 ? (
-          <p className='py-8 text-center text-sm text-muted-foreground'>No history entries match &quot;{searchTerm}&quot;.</p>
+          <p className='py-8 text-center text-sm text-muted-foreground'>
+            {searchTerm ? (
+              <>No history entries match &quot;{searchTerm}&quot;.</>
+            ) : (
+              'All entries here are hidden by a toggle above — turn one on to see them.'
+            )}
+          </p>
         ) : (
           <div className='space-y-3'>
             {filtered.map((item, index) => {

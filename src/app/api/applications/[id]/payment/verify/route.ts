@@ -133,6 +133,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       razorpayPaymentId: parsed.data.razorpayPaymentId
     })
 
+    // When this payment is what just allotted a booth (pay_now/auction_final
+    // reaching 'allotted'), look up which stall — the audit entry otherwise
+    // only ever recorded a status change with no way to tell which booth
+    // this application ended up with (confirmed live, 2026-12-03: an
+    // application's own Audit Trail showed "Status: Payment Required →
+    // Allotted" with no stall number anywhere on its timeline).
+    let allottedStallNumber: string | null = null
+
+    if (transition?.newStatus === 'allotted') {
+      const stallRows = await query<Array<{ stall_number: string }>>(
+        `SELECT stall_number FROM shop_units WHERE allotted_to_application_id = ? LIMIT 1`,
+        [applicationId]
+      )
+      allottedStallNumber = stallRows[0]?.stall_number ?? null
+    }
+
     await logAudit({
       actorUserId: null,
       actorRoleKey: null,
@@ -146,7 +162,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         razorpayPaymentId: parsed.data.razorpayPaymentId,
         amountPaise: payment.amount_paise,
         purpose: payment.purpose,
-        ...(transition ? { status: transition.newStatus } : {})
+        ...(transition ? { status: transition.newStatus } : {}),
+        ...(allottedStallNumber ? { stallNumber: allottedStallNumber } : {})
       },
       ipAddress
     })

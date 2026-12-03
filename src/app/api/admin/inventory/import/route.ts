@@ -315,8 +315,20 @@ export async function POST(request: Request) {
 
     const existingRows =
       stallNumbers.length > 0
-        ? await query<Array<{ id: number; stall_number: string; status: string; allotted_to_application_id: number | null }>>(
-            `SELECT id, stall_number, status, allotted_to_application_id FROM shop_units WHERE stall_number IN (${stallNumbers.map(() => '?').join(', ')})`,
+        ? await query<
+            Array<{
+              id: number
+              stall_number: string
+              status: string
+              allotted_to_application_id: number | null
+              category_id: number
+              shop_type: string
+              direction: string | null
+              emd_amount_paise: number | null
+            }>
+          >(
+            `SELECT id, stall_number, status, allotted_to_application_id, category_id, shop_type, direction, emd_amount_paise
+             FROM shop_units WHERE stall_number IN (${stallNumbers.map(() => '?').join(', ')})`,
             stallNumbers
           )
         : []
@@ -326,6 +338,24 @@ export async function POST(request: Request) {
     let insertedCount = 0
     let updatedCount = 0
     let skippedAllottedCount = 0
+
+    // Per-stall audit entries, written after the transaction commits — the
+    // "bulk" summary entry logged below records counts and stall numbers,
+    // but gives no way to trace a SPECIFIC stall's own create/update history
+    // (confirmed live, 2026-12-03: investigating why stalls 134-148 ended up
+    // in the wrong category required reconstructing it from raw row ids,
+    // since no individual audit_logs row existed for them). Every stall
+    // touched by an import now gets its own entityType: 'shop_unit' row too,
+    // same shape as the single Add/Edit routes produce, so its own History
+    // panel — and any future investigation — sees this import same as any
+    // other change.
+    const stallAuditEntries: Array<{
+      action: 'inventory.created' | 'inventory.updated'
+      shopUnitId: number
+      stallNumber: string
+      previousValue: Record<string, unknown> | null
+      newValue: Record<string, unknown>
+    }> = []
 
     await withTransaction(async (txQuery: TransactionQuery) => {
       for (const row of resolvedRows) {
@@ -341,6 +371,21 @@ export async function POST(request: Request) {
           )
           shopUnitId = insertRes.insertId
           insertedCount++
+          stallAuditEntries.push({
+            action: 'inventory.created',
+            shopUnitId,
+            stallNumber: row.stallNumber,
+            previousValue: null,
+            newValue: {
+              stallNumber: row.stallNumber,
+              shopType: row.shopType,
+              categoryId: row.categoryId,
+              direction: row.direction,
+              emdAmountPaise: row.emdAmountPaise,
+              status: row.status,
+              source: 'bulk_import'
+            }
+          })
         } else if (existing.status === 'allotted' && !row.isDirectAllotment) {
           // This stall is already allotted to a real (often already-paid)
           // applicant, and this row carries no direct-allotment candidate
@@ -365,6 +410,28 @@ export async function POST(request: Request) {
             [row.categoryId, row.shopType, row.direction, row.emdAmountPaise, row.status, shopUnitId]
           )
           updatedCount++
+          stallAuditEntries.push({
+            action: 'inventory.updated',
+            shopUnitId,
+            stallNumber: row.stallNumber,
+            previousValue: {
+              stallNumber: existing.stall_number,
+              shopType: existing.shop_type,
+              categoryId: existing.category_id,
+              direction: existing.direction,
+              emdAmountPaise: existing.emd_amount_paise,
+              status: existing.status
+            },
+            newValue: {
+              stallNumber: row.stallNumber,
+              shopType: row.shopType,
+              categoryId: row.categoryId,
+              direction: row.direction,
+              emdAmountPaise: row.emdAmountPaise,
+              status: row.status,
+              source: 'bulk_import'
+            }
+          })
         }
 
         if (row.isDirectAllotment) {
@@ -505,6 +572,23 @@ export async function POST(request: Request) {
         }
       }
     })
+
+    // One audit row per stall, in addition to the "bulk" summary below — see
+    // the comment on stallAuditEntries above for why. Sequential, not
+    // Promise.all, to keep audit_logs.id roughly in upload order like every
+    // other write path in this codebase.
+    for (const entry of stallAuditEntries) {
+      await logAudit({
+        actorUserId: session.userId,
+        actorRoleKey: session.role.key,
+        action: entry.action,
+        module: 'inventory',
+        entityType: 'shop_unit',
+        entityId: String(entry.shopUnitId),
+        previousValue: entry.previousValue,
+        newValue: entry.newValue
+      })
+    }
 
     await logAudit({
       actorUserId: session.userId,

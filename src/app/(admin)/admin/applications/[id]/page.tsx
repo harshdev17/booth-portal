@@ -305,6 +305,19 @@ const ApplicationDetailPage = async ({
     // the Audit Trail tab was previously missing them even though they
     // were already in the DB. LIMIT raised from 50 to 100 since merging
     // in notification_log (below) means more total rows per application.
+    //
+    // Also broadened to entity_type 'shop_unit'/'direct_allotment' — a
+    // booth allotment, cancellation, or interchange is logged against the
+    // STALL's own id (cancel-allotment.ts, interchange-stalls.ts,
+    // direct-allot/route.ts), never against this application's id, so none
+    // of those ever showed up here even though the stall's own History
+    // panel has them (confirmed live, 2026-12-03: an interchange done on
+    // IGM-2026-598481's stall today was completely absent from this
+    // application's own Audit Trail). Both actions' previous/new_value
+    // always carry an `applicationNumber` field, so matching on that (via
+    // the application's own number, looked up by id) finds them without
+    // needing a shop_units join that would miss rows for a stall this
+    // application no longer holds (e.g. after a later cancel/interchange).
     const auditEntries = await q<
       Array<{
         id: number
@@ -324,9 +337,13 @@ const ApplicationDetailPage = async ({
           OR (entity_type = 'payment' AND entity_id IN (
                SELECT id FROM payments WHERE application_id = ?
              ))
+          OR (entity_type IN ('shop_unit', 'direct_allotment') AND (
+               JSON_UNQUOTE(JSON_EXTRACT(previous_value, '$.applicationNumber')) = (SELECT application_number FROM applications WHERE id = ?)
+               OR JSON_UNQUOTE(JSON_EXTRACT(new_value, '$.applicationNumber')) = (SELECT application_number FROM applications WHERE id = ?)
+             ))
        ORDER BY created_at DESC
        LIMIT 100`,
-      [String(applicationId), applicationId, applicationId]
+      [String(applicationId), applicationId, applicationId, applicationId, applicationId]
     )
 
     // WhatsApp/SMS/email sends live in a separate table from audit_logs —

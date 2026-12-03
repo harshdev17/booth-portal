@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { logAudit } from '@/lib/audit/log'
+import { query } from '@/lib/db/client'
 import { notifyAllotmentPaymentSuccess, notifyAuctionFeePaymentSuccess, notifyPaymentSuccess } from '@/lib/notifications/payment-success'
 import {
   getPaymentByRazorpayOrderId,
@@ -89,6 +90,21 @@ export async function POST(request: Request) {
           webhookEventId
         })
 
+        // Same reasoning as the checkout-side payment.success audit entry
+        // (app/api/applications/[id]/payment/verify/route.ts) — without
+        // this, an application allotted via the webhook path instead of the
+        // checkout-redirect path would have no way to tell which stall it
+        // got from its own Audit Trail at all.
+        let allottedStallNumber: string | null = null
+
+        if (transition?.newStatus === 'allotted') {
+          const stallRows = await query<Array<{ stall_number: string }>>(
+            `SELECT stall_number FROM shop_units WHERE allotted_to_application_id = ? LIMIT 1`,
+            [payment.application_id]
+          )
+          allottedStallNumber = stallRows[0]?.stall_number ?? null
+        }
+
         await logAudit({
           actorUserId: null,
           actorRoleKey: null,
@@ -100,7 +116,8 @@ export async function POST(request: Request) {
           newValue: {
             razorpayOrderId: paymentEntity.order_id,
             razorpayPaymentId: paymentEntity.id,
-            ...(transition ? { status: transition.newStatus } : {})
+            ...(transition ? { status: transition.newStatus } : {}),
+            ...(allottedStallNumber ? { stallNumber: allottedStallNumber } : {})
           }
         })
 
