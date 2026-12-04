@@ -9,7 +9,6 @@ import {
   stageResultSheet,
   type ResultPurpose
 } from '@/lib/allotment/declare-result'
-import { getCategoryById } from '@/lib/applications/categories'
 import { logAudit } from '@/lib/audit/log'
 import { requirePermission } from '@/lib/rbac/authorize'
 import { logServerError } from '@/lib/security/error-log'
@@ -103,29 +102,15 @@ export async function POST(request: Request) {
   }
 
   // This tab is locked to one category (Saras Jyotisar, Mela Ground, etc.)
-  // — a sheet row naming a different category must be rejected here, not
-  // silently accepted, so uploading on the wrong tab can't create an
-  // application under the wrong category.
-  if (purpose === 'external_category_allotment' && categoryId !== undefined) {
-    const category = await getCategoryById(categoryId)
-    const expectedName = category?.name.trim().toLowerCase()
-
-    const wrongCategoryRows = parsed.rows
-      .filter(r => r.categoryName?.trim().toLowerCase() !== expectedName)
-      .map(r => ({ rowNumber: r.rowNumber, message: `Category "${r.categoryName}" does not match this tab's category${category ? ` ("${category.name}")` : ''}.` }))
-
-    if (wrongCategoryRows.length > 0) {
-      return NextResponse.json(
-        { error: 'Some rows do not match this tab’s category. Upload this sheet on the correct tab.', rowErrors: wrongCategoryRows },
-        { status: 400 }
-      )
-    }
-  }
+  // — the sheet no longer carries its own Category column (per explicit
+  // request, 2026-12-04), so the category is always exactly this tab's
+  // categoryId; resolveExternalCategory (declare-result.ts) rejects the
+  // whole upload if it's missing or not a real external-apply category.
 
   // Preview / Validate mode: returns row-level preview with detailed issues
   if (action === 'preview' || action === 'validate') {
     try {
-      const preview = await previewResultSheet(parsed.rows, purpose)
+      const preview = await previewResultSheet(parsed.rows, purpose, categoryId ?? null)
 
       return NextResponse.json({
         success: true,
@@ -141,7 +126,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await stageResultSheet(parsed.rows, session.userId, purpose)
+    const result = await stageResultSheet(parsed.rows, session.userId, purpose, categoryId ?? null)
 
     if (!result.ok) {
       return NextResponse.json({ error: 'The sheet has errors. Nothing was saved.', rowErrors: result.errors }, { status: 400 })

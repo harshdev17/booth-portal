@@ -3,7 +3,6 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 
 import { aadhaarLast4, encryptAadhaar, hashAadhaar } from '@/lib/applications/aadhaar-crypto'
-import { isValidAadhaar, AADHAAR_ERROR_MESSAGE } from '@/lib/applications/aadhaar'
 import { generateApplicationNumber } from '@/lib/applications/application-number'
 import { resolveAllotmentAmountPaise } from '@/lib/applications/category-amount'
 import { hasActiveDuplicateApplication } from '@/lib/applications/validate-submission'
@@ -28,27 +27,16 @@ const MAX_ROWS = 2000
 // External Category Allotment sheet: for "external apply" categories (the
 // applicant filled a Google Form outside our system, e.g. Saras Jyotisar,
 // Mela Ground) — there is no pre-existing application to look up by number,
-// so this sheet carries the full applicant detail the Google Form already
-// collects, and uploading it CREATES the application. "Organisation/Group
-// Name" is blank for categories without a group concept (e.g. Mela Ground).
-export const EXTERNAL_RESULT_SHEET_COLUMNS = [
-  'Booth/Stall No.',
-  'Single/Double',
-  'Category',
-  'Direction',
-  'Representative Name',
-  'Father/Husband Name',
-  'Organisation/Group Name',
-  'Aadhaar Number',
-  'Address',
-  'State',
-  'District',
-  'Police Station & Address',
-  'Mobile Number',
-  'Email',
-  'Product/Work Description',
-  'Payment Amount'
-] as const
+// so uploading this sheet CREATES the application. Reduced to just these 3
+// required columns + optional amount, per explicit request (2026-12-04):
+// "yahan bas payments collect karni hai" — booth/stall assignment is done
+// manually by the team afterward (the application is created with a
+// placeholder stall_number, renamed later via the Inventory Edit dialog),
+// so the sheet no longer needs Booth/Stall No., Category (fixed by the
+// tab), Direction, Father/Husband Name, Organisation/Group Name, Aadhaar,
+// Address, State, District, or Police Station — all now filled with
+// placeholders (see parseExternalResultSheet).
+export const EXTERNAL_RESULT_SHEET_COLUMNS = ['Representative Name', 'Mobile Number', 'Email', 'Payment Amount'] as const
 
 export type ResultPurpose = 'draw_allotment' | 'auction_result' | 'external_category_allotment'
 
@@ -99,17 +87,8 @@ export function buildAuctionResultSheetTemplate(): string {
 }
 
 const EXTERNAL_TEMPLATE_EXAMPLE_ROWS: Record<string, string[]> = {
-  'jyotisar saras mela 2026 – application form': [
-    'SJ-01', 'Single', 'Jyotisar SARAS Mela 2026 – Application Form', 'North', 'Savitri Devi', 'Ram Lal',
-    'Mahila Swayam Sahayata Samuh',
-    '234567890123', 'Village Pipli, Kurukshetra', 'Haryana', 'Kurukshetra', 'Pipli Police Station, Kurukshetra',
-    '9876543210', 'savitri@example.com', 'Handloom and embroidery products', '0'
-  ],
-  'brahma sarovar mela ground commercial booth/stall': [
-    'MG-01', 'Single', 'Brahma Sarovar Mela Ground Commercial Booth/Stall', 'North', 'Ram Kumar', 'Shyam Lal', '',
-    '345678901234', 'Thanesar, Kurukshetra', 'Haryana', 'Kurukshetra', 'Thanesar Police Station, Kurukshetra',
-    '9876543211', 'ramkumar@example.com', 'Snacks and refreshments', '15000'
-  ]
+  'jyotisar saras mela 2026 – application form': ['Savitri Devi', '9876543210', 'savitri@example.com', ''],
+  'brahma sarovar mela ground commercial booth/stall': ['Ram Kumar', '9876543211', 'ramkumar@example.com', '15000']
 }
 
 /**
@@ -137,39 +116,23 @@ const MOBILE_PATTERN = /^[6-9]\d{9}$/
  * application number to look up) are different enough that threading it
  * through the draw/auction parser would make both harder to read.
  */
+// Default used whenever the Payment Amount column is left blank (per
+// explicit request, 2026-12-04) — Mela Ground's own standard fee.
+const DEFAULT_EXTERNAL_AMOUNT_RUPEES = 15000
+
 function parseExternalResultSheet(lines: string[]): { rows: ResultSheetRow[]; errors: RowError[] } {
   const headers = parseCsvLine(lines[0]).map(h => h.trim().toLowerCase())
   const findCol = (names: string[]) => headers.findIndex(h => names.includes(h))
 
-  const stallCol = findCol(['booth/stall no.', 'booth/stall no', 'stall no.', 'stall no', 'booth no.', 'booth no', 'stall number', 'booth number', 'booth', 'stall'])
-  const typeCol = findCol(['single/double', 'type', 'shop type', 'stall type'])
-  const categoryCol = findCol(['category', 'category name'])
-  const directionCol = findCol(['direction', 'facing'])
   const nameCol = findCol(['representative name', 'applicant name', 'name'])
-  const fatherCol = findCol(['father/husband name', "father/husband's name", 'father name', 'father/husband'])
-  const orgCol = findCol(['organisation/group name', 'organisation name', 'group name', 'organisation/firm name'])
-  const aadhaarCol = findCol(['aadhaar number', 'aadhar number', 'aadhaar no', 'aadhaar'])
-  const addressCol = findCol(['address'])
-  const stateCol = findCol(['state'])
-  const districtCol = findCol(['district'])
-  const policeCol = findCol(['police station & address', 'police station and address', 'police station'])
   const mobileCol = findCol(['mobile number', 'mobile no', 'mobile'])
   const emailCol = findCol(['email', 'email id', 'e-mail'])
-  const workCol = findCol(['product/work description', 'product description', 'work description'])
   const amountCol = findCol(['payment amount', 'amount'])
 
   const required: Array<[number, string]> = [
-    [stallCol, 'Booth/Stall No.'],
     [nameCol, 'Representative Name'],
-    [fatherCol, 'Father/Husband Name'],
-    [aadhaarCol, 'Aadhaar Number'],
-    [addressCol, 'Address'],
-    [stateCol, 'State'],
-    [districtCol, 'District'],
-    [policeCol, 'Police Station & Address'],
     [mobileCol, 'Mobile Number'],
-    [emailCol, 'Email'],
-    [amountCol, 'Payment Amount']
+    [emailCol, 'Email']
   ]
 
   const missing = required.filter(([col]) => col === -1).map(([, label]) => label)
@@ -183,8 +146,6 @@ function parseExternalResultSheet(lines: string[]): { rows: ResultSheetRow[]; er
 
   const rows: ResultSheetRow[] = []
   const errors: RowError[] = []
-  const seenStalls = new Map<string, number>()
-  const seenAadhaar = new Map<string, number>()
   const seenMobile = new Map<string, number>()
 
   lines.slice(1).forEach((line, idx) => {
@@ -192,77 +153,64 @@ function parseExternalResultSheet(lines: string[]): { rows: ResultSheetRow[]; er
     const fields = parseCsvLine(line).map(f => f.trim())
     const fail = (message: string) => errors.push({ rowNumber, message })
 
-    const stallNumber = fields[stallCol] ?? ''
-    const typeRaw = typeCol !== -1 ? (fields[typeCol] ?? '').toLowerCase() : ''
     const representativeName = fields[nameCol] ?? ''
-    const fatherName = fields[fatherCol] ?? ''
-    const organisationName = orgCol !== -1 ? (fields[orgCol] ?? '') : ''
-    const aadhaarNumber = (fields[aadhaarCol] ?? '').replace(/\s+/g, '')
-    const address = fields[addressCol] ?? ''
-    const state = fields[stateCol] ?? ''
-    const district = fields[districtCol] ?? ''
-    const policeStation = fields[policeCol] ?? ''
     const mobileNumber = (fields[mobileCol] ?? '').replace(/\D/g, '')
     const email = fields[emailCol] ?? ''
-    const workPurpose = workCol !== -1 ? (fields[workCol] ?? '') : ''
-    const amountRaw = fields[amountCol] ?? ''
+    const amountRaw = amountCol !== -1 ? (fields[amountCol] ?? '').trim() : ''
 
-    if (!stallNumber) return void fail('Booth/Stall No. is required.')
-    if (stallNumber.length > 32) return void fail('Booth/Stall No. is too long (maximum 32 characters).')
     if (!representativeName) return void fail('Representative Name is required.')
-    if (!fatherName) return void fail("Father/Husband Name is required.")
-    if (!isValidAadhaar(aadhaarNumber)) return void fail(`Aadhaar Number "${fields[aadhaarCol] ?? ''}": ${AADHAAR_ERROR_MESSAGE}`)
-    if (!address) return void fail('Address is required.')
-    if (!state) return void fail('State is required.')
-    if (!district) return void fail('District is required.')
-    if (!policeStation) return void fail('Police Station & Address is required.')
     if (!MOBILE_PATTERN.test(mobileNumber)) return void fail(`Mobile Number "${fields[mobileCol] ?? ''}" must be a valid 10-digit Indian mobile number.`)
     if (!EMAIL_PATTERN.test(email)) return void fail(`Email "${fields[emailCol] ?? ''}" is not a valid email address.`)
 
-    const amountRupees = Number(amountRaw)
+    const amountRupees = amountRaw === '' ? DEFAULT_EXTERNAL_AMOUNT_RUPEES : Number(amountRaw)
 
-    if (amountRaw === '' || !Number.isFinite(amountRupees) || amountRupees < 0) {
-      return void fail('Payment Amount must be a number (0 or more).')
-    }
-
-    const stallKey = stallNumber.toLowerCase()
-
-    if (seenStalls.has(stallKey)) {
-      return void fail(`Booth/Stall "${stallNumber}" is also on row ${seenStalls.get(stallKey)}.`)
-    }
-
-    if (seenAadhaar.has(aadhaarNumber)) {
-      return void fail(`Aadhaar Number is also on row ${seenAadhaar.get(aadhaarNumber)} — one booth per applicant.`)
+    if (!Number.isFinite(amountRupees) || amountRupees < 0) {
+      return void fail('Payment Amount must be a number (0 or more), or left blank to use the default.')
     }
 
     if (seenMobile.has(mobileNumber)) {
-      return void fail(`Mobile Number is also on row ${seenMobile.get(mobileNumber)} — one booth per applicant.`)
+      return void fail(`Mobile Number is also on row ${seenMobile.get(mobileNumber)} — one entry per applicant.`)
     }
 
-    seenStalls.set(stallKey, rowNumber)
-    seenAadhaar.set(aadhaarNumber, rowNumber)
     seenMobile.set(mobileNumber, rowNumber)
+
+    // Booth/stall assignment is done manually by the team afterward (via
+    // the Inventory Edit dialog, renaming this placeholder to the real
+    // number) — see the module-level comment on EXTERNAL_RESULT_SHEET_COLUMNS.
+    // A short random placeholder avoids colliding with any real stall
+    // number, and with another row's placeholder from the same or an
+    // earlier upload.
+    const stallNumber = `TBA-${randomUUID().slice(0, 8).toUpperCase()}`
+
+    // No real Aadhaar is collected for this category anymore — a value is
+    // still needed only because `applications.aadhaar_ciphertext/_hash` are
+    // NOT NULL and the hash is used to detect "same applicant re-uploaded"
+    // on a later sheet (stageExternalResultSheet). Deriving it from the
+    // (already-required-unique) mobile number guarantees that per-applicant
+    // uniqueness without fabricating a plausible real Aadhaar number — it's
+    // obviously synthetic (a real Aadhaar never starts with '00').
+    const aadhaarNumber = `00${mobileNumber}`
 
     rows.push({
       rowNumber,
       stallNumber,
-      shopType: typeRaw.includes('double') || typeRaw === 'd' ? 'double' : 'single',
-      categoryName: categoryCol !== -1 && fields[categoryCol] ? fields[categoryCol].replace(/\s+/g, ' ') : null,
-      direction: directionCol !== -1 && fields[directionCol] ? fields[directionCol].slice(0, 64) : null,
+      shopType: 'single',
+      categoryName: null,
+      direction: null,
       applicationNumber: '',
       finalAmountPaise: Math.round(amountRupees * 100),
       externalApplicant: {
         representativeName,
-        fatherName,
-        organisationName,
+        fatherName: '—',
+        organisationName: '',
         aadhaarNumber,
-        address,
-        state,
-        district,
-        policeStation,
+        address: '—',
+        state: 'Haryana',
+        district: 'Kurukshetra',
+        policeStation: '—',
         mobileNumber,
         email,
-        workPurpose
+        workPurpose: '—'
       }
     })
   })
@@ -453,21 +401,23 @@ export type ResultSheetPreview = {
 type ExternalCategoryRow = { id: number; name: string }
 
 /**
- * Looks up the category for an 'external_category_allotment' sheet row.
- * Restricted to categories with external_apply_url set — this upload path
- * must never be usable to backdoor-create an application for a category
- * that has its own internal apply form (.ai/SCOPE.md: scope control).
+ * Looks up the category for an 'external_category_allotment' upload — by
+ * the TAB's own categoryId now (the sheet no longer has a Category column;
+ * each external-apply category is its own fixed tab). Restricted to
+ * categories with external_apply_url set — this upload path must never be
+ * usable to backdoor-create an application for a category that has its own
+ * internal apply form (.ai/SCOPE.md: scope control).
  */
-async function resolveExternalCategory(categoryName: string | null): Promise<{ category: ExternalCategoryRow | null; error: string | null }> {
-  if (!categoryName) return { category: null, error: 'Category is required for an external category sheet.' }
+async function resolveExternalCategory(categoryId: number | null): Promise<{ category: ExternalCategoryRow | null; error: string | null }> {
+  if (!categoryId) return { category: null, error: 'Category is required for an external category sheet.' }
 
   const rows = await query<ExternalCategoryRow[]>(
-    `SELECT id, name FROM categories WHERE external_apply_url IS NOT NULL AND LOWER(name) = LOWER(?) LIMIT 1`,
-    [categoryName.trim()]
+    `SELECT id, name FROM categories WHERE external_apply_url IS NOT NULL AND id = ? LIMIT 1`,
+    [categoryId]
   )
 
   if (rows.length === 0) {
-    return { category: null, error: `Category "${categoryName}" is not an external-apply category — this sheet is only for categories with an external Google Form.` }
+    return { category: null, error: `This category is not an external-apply category — this sheet is only for categories with an external Google Form.` }
   }
 
   return { category: rows[0], error: null }
@@ -482,7 +432,7 @@ async function resolveExternalCategory(categoryName: string | null): Promise<{ c
  * external allotment, is the booth available/new, and is this applicant
  * (by Aadhaar or mobile) already an active applicant elsewhere.
  */
-async function previewExternalResultSheet(rows: ResultSheetRow[]): Promise<ResultSheetPreview> {
+async function previewExternalResultSheet(rows: ResultSheetRow[], categoryId: number | null): Promise<ResultSheetPreview> {
   if (rows.length === 0) {
     return { rows: [], totalCount: 0, validCount: 0, errorCount: 0, newStallsCount: 0, canStage: false }
   }
@@ -506,7 +456,7 @@ async function previewExternalResultSheet(rows: ResultSheetRow[]): Promise<Resul
     const applicant = row.externalApplicant!
     const issues: string[] = []
 
-    const { category, error: categoryError } = await resolveExternalCategory(row.categoryName)
+    const { category, error: categoryError } = await resolveExternalCategory(categoryId)
 
     if (categoryError) issues.push(categoryError)
 
@@ -576,10 +526,11 @@ async function previewExternalResultSheet(rows: ResultSheetRow[]): Promise<Resul
 
 export async function previewResultSheet(
   rows: ResultSheetRow[],
-  purpose: ResultPurpose = 'draw_allotment'
+  purpose: ResultPurpose = 'draw_allotment',
+  categoryId: number | null = null
 ): Promise<ResultSheetPreview> {
   if (purpose === 'external_category_allotment') {
-    return previewExternalResultSheet(rows)
+    return previewExternalResultSheet(rows, categoryId)
   }
 
   if (rows.length === 0) {
@@ -818,7 +769,8 @@ async function insertApplicationNumberWithRetryTx(
  */
 async function stageExternalResultSheet(
   rows: ResultSheetRow[],
-  uploadedByUserId: number
+  uploadedByUserId: number,
+  categoryId: number | null
 ): Promise<{ ok: true; batchId: string; rowCount: number; createdStalls: number; createdStallNumbers: string[] } | { ok: false; errors: RowError[] }> {
   const stalls = await query<StallLookup[]>(
     `SELECT id, stall_number, category_id, status, allotted_to_application_id
@@ -830,15 +782,18 @@ async function stageExternalResultSheet(
   const stallByNumber = new Map(stalls.map(s => [s.stall_number.toLowerCase(), s]))
   const errors: RowError[] = []
 
+  // Fixed for the whole upload now (no per-row Category column) — resolved
+  // once rather than per-row.
+  const { category: fixedCategory, error: categoryError } = await resolveExternalCategory(categoryId)
+
+  if (categoryError || !fixedCategory) {
+    return { ok: false, errors: [{ rowNumber: 1, message: categoryError ?? 'Category not found.' }] }
+  }
+
   const categoryByRow = new Map<number, ExternalCategoryRow>()
 
   for (const row of rows) {
-    const { category, error } = await resolveExternalCategory(row.categoryName)
-
-    if (error || !category) {
-      errors.push({ rowNumber: row.rowNumber, message: error ?? 'Category not found.' })
-      continue
-    }
+    const category = fixedCategory
 
     categoryByRow.set(row.rowNumber, category)
 
@@ -998,10 +953,11 @@ async function stageExternalResultSheet(
 export async function stageResultSheet(
   rows: ResultSheetRow[],
   uploadedByUserId: number,
-  purpose: ResultPurpose = 'draw_allotment'
+  purpose: ResultPurpose = 'draw_allotment',
+  categoryId: number | null = null
 ): Promise<{ ok: true; batchId: string; rowCount: number; createdStalls: number; createdStallNumbers: string[] } | { ok: false; errors: RowError[] }> {
   if (purpose === 'external_category_allotment') {
-    return stageExternalResultSheet(rows, uploadedByUserId)
+    return stageExternalResultSheet(rows, uploadedByUserId, categoryId)
   }
 
   const applications = await query<ApplicationLookup[]>(
