@@ -154,7 +154,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       status: application.status,
       applicationQueryRemarks: queryHistory.find(q => q.documentLabel === null)?.remarks ?? null,
       queryHistory,
-      stallNumber: application.stall_number ?? null,
+
+      // A "TBA-..." stall number is an external-apply category's own
+      // internal placeholder (booth/stall assigned manually by the team
+      // later, see declare-result.ts) — never meant for the applicant to
+      // see; shown as not-yet-assigned until the team renames it.
+      stallNumber: application.stall_number && !application.stall_number.startsWith('TBA-') ? application.stall_number : null,
       allotmentPaymentEnabled: Boolean(application.allotment_payment_enabled),
       allotmentAmountPaise: application.allotment_payment_amount_paise ?? application.allotment_amount_paise ?? null,
       allotmentPaymentDeadlineAt: application.allotment_payment_deadline_at ?? null,
