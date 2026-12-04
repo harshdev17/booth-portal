@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { useLanguage } from '@/context/LanguageContext'
+import { APPLICATION_NUMBER_LOOKUP_PATTERN } from '@/lib/applications/application-number-pattern'
 import { downloadBlob } from '@/lib/browser/download-blob'
 import ApplicationPrintSheet, { type PrintResult } from '@/views/public/print-application/ApplicationPrintSheet'
 
@@ -21,7 +22,7 @@ const lookupSchema = z.object({
     .string()
     .trim()
     .min(1, 'Application number is required')
-    .regex(/^(?:IGM|KDB)-\d{4}-\d{6}$/, 'Enter a valid application number, e.g. IGM-2026-123456')
+    .regex(APPLICATION_NUMBER_LOOKUP_PATTERN, 'Enter a valid application number, e.g. IGM-2026-123456')
 })
 
 type LookupValues = z.infer<typeof lookupSchema>

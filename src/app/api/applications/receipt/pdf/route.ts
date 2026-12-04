@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server'
 
+import { APPLICATION_NUMBER_LOOKUP_PATTERN as APPLICATION_NUMBER_PATTERN } from '@/lib/applications/application-number-pattern'
 import { findReceiptRow, renderReceiptPdfResponse } from '@/lib/payments/receipt-pdf'
 import { logServerError } from '@/lib/security/error-log'
 import { getRequestMeta } from '@/lib/security/request-meta'
 import { isRateLimited, RATE_LIMITS } from '@/lib/security/rate-limit'
-
-const APPLICATION_NUMBER_PATTERN = /^(?:IGM|KDB)-\d{4}-\d{6}$/
 
 /** Last 10 digits only, so "+91 98765-43210" and "9876543210" compare equal. */
 function normalizeMobile(raw: string): string {

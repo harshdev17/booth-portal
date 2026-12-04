@@ -34,6 +34,7 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { useLanguage } from '@/context/LanguageContext'
+import { APPLICATION_NUMBER_LOOKUP_PATTERN } from '@/lib/applications/application-number-pattern'
 import { statusLookupErrorMessage } from '@/lib/applications/status-lookup-error'
 import { formatDate } from '@/lib/format-date'
 import { getDocumentStatusConfig } from '@/lib/applications/status-config'
@@ -85,8 +86,10 @@ const lookupSchema = z.object({
     .min(1, 'Application number is required')
 
     // Accepts both the current "IGM-" prefix and the earlier "KDB-" prefix,
-    // so applications created before that naming change remain lookupable.
-    .regex(/^(?:IGM|KDB)-\d{4}-\d{6}$/, 'Enter a valid application number, e.g. IGM-2026-123456')
+    // so applications created before that naming change remain lookupable —
+    // and an admin hand-assigned external-apply number too (see
+    // application-number-pattern.ts).
+    .regex(APPLICATION_NUMBER_LOOKUP_PATTERN, 'Enter a valid application number, e.g. IGM-2026-123456')
 })
 
 type LookupValues = z.infer<typeof lookupSchema>

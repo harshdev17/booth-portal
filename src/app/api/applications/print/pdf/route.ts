@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { decryptAadhaar } from '@/lib/applications/aadhaar-crypto'
+import { APPLICATION_NUMBER_LOOKUP_PATTERN as APPLICATION_NUMBER_PATTERN } from '@/lib/applications/application-number-pattern'
 import { query } from '@/lib/db/client'
 import { hasRecentVerifiedOtp } from '@/lib/notifications/otp'
 import { renderApplicationPdf } from '@/lib/pdf/react-templates'
@@ -38,8 +39,6 @@ type PrintRow = {
   registration_payment_id: string | null
   registration_paid_at: string | null
 }
-
-const APPLICATION_NUMBER_PATTERN = /^(?:IGM|KDB)-\d{4}-\d{6}$/
 
 /**
  * Renders the same application summary as POST /api/applications/print's

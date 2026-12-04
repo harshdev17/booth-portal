@@ -2,6 +2,8 @@ import 'server-only'
 
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 
+import { APPLICATION_NUMBER_LOOKUP_PATTERN } from '@/lib/applications/application-number-pattern'
+
 // Encrypts a numeric database primary key (application id, payment id, etc.)
 // into an opaque URL-safe token, so admin URLs like /admin/applications/44
 // never expose the raw sequential row id — every admin route is already
@@ -92,8 +94,6 @@ function decodeToken(token: string): string | null {
 // shape before returning it, same defense-in-depth as decodeId's integer
 // check, so a tampered/garbage token can never silently pass through as a
 // plausible-looking application number.
-const APPLICATION_NUMBER_PATTERN = /^(?:IGM|KDB)-\d{4}-\d{6}$/
-
 export function encodeApplicationNumber(applicationNumber: string): string {
   return encodeToken(applicationNumber)
 }
@@ -101,7 +101,7 @@ export function encodeApplicationNumber(applicationNumber: string): string {
 export function decodeApplicationNumber(token: string): string | null {
   const value = decodeToken(token)
 
-  if (!value || !APPLICATION_NUMBER_PATTERN.test(value)) return null
+  if (!value || !APPLICATION_NUMBER_LOOKUP_PATTERN.test(value)) return null
 
   return value
 }

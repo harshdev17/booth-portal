@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 
 import { verifyAccessToken } from '@/lib/applications/access-token'
+import { APPLICATION_NUMBER_LOOKUP_PATTERN } from '@/lib/applications/application-number-pattern'
 import { query } from '@/lib/db/client'
 import { logServerError } from '@/lib/security/error-log'
 import { getRequestMeta } from '@/lib/security/request-meta'
@@ -16,7 +17,7 @@ const summarySchema = z
       .trim()
       .min(1)
       .max(32)
-      .regex(/^(?:IGM|KDB)-\d{4}-\d{6}$/, 'Enter a valid application number'),
+      .regex(APPLICATION_NUMBER_LOOKUP_PATTERN, 'Enter a valid application number'),
     accessToken: z.string().trim().min(1).max(128).optional(),
     token: z.string().trim().min(1).max(2048).optional()
   })

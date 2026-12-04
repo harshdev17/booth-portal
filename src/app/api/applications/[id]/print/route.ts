@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 
 import { decryptAadhaar } from '@/lib/applications/aadhaar-crypto'
 import { verifyAccessToken } from '@/lib/applications/access-token'
+import { APPLICATION_NUMBER_LOOKUP_PATTERN } from '@/lib/applications/application-number-pattern'
 import { query } from '@/lib/db/client'
 import { logServerError } from '@/lib/security/error-log'
 import { decodeApplicationNumber } from '@/lib/security/opaque-id'
@@ -52,7 +53,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
 
   const { id } = await params
-  const isAppNumber = /^(?:IGM|KDB)-\d{4}-\d{6}$/.test(id)
+  const isAppNumber = APPLICATION_NUMBER_LOOKUP_PATTERN.test(id)
   const applicationId = Number(id)
 
   if (!isAppNumber && (!Number.isInteger(applicationId) || applicationId <= 0)) {

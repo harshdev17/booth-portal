@@ -5,6 +5,7 @@ import { z } from 'zod'
 
 import { getSession } from '@/lib/auth/session'
 import { generateAccessToken, hashAccessToken } from '@/lib/applications/access-token'
+import { APPLICATION_NUMBER_LOOKUP_PATTERN } from '@/lib/applications/application-number-pattern'
 import { getApplicantFieldQueries, listApplicantFieldQueryTrail } from '@/lib/applications/field-queries'
 import { isTransientConnectionError, query } from '@/lib/db/client'
 import { requestOtp, verifyOtp } from '@/lib/notifications/otp'
@@ -22,8 +23,9 @@ const statusLookupSchema = z.object({
     .max(32)
 
     // Accepts both the current "IGM-" prefix and the earlier "KDB-" prefix,
-    // so applications created before that naming change remain lookupable.
-    .regex(/^(?:IGM|KDB)-\d{4}-\d{6}$/, 'Enter a valid application number'),
+    // so applications created before that naming change remain lookupable —
+    // and an admin hand-assigned external-apply number too.
+    .regex(APPLICATION_NUMBER_LOOKUP_PATTERN, 'Enter a valid application number'),
 
   // Present only on the second call, once the applicant has the WhatsApp code.
   otpCode: z
