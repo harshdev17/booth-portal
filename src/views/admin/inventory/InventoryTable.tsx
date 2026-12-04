@@ -3150,15 +3150,23 @@ const InventoryTable = ({
                         </Button>
 
                         {/* Edit & Delete: always rendered (disabled, not hidden, for
-                            allotted/cancelled stalls) so every row keeps the same icon
-                            count and row heights stay consistent down the table. */}
+                            allotted stalls) so every row keeps the same icon count and
+                            row heights stay consistent down the table. A cancelled
+                            ALLOTMENT (row.isCancelled) is practically available again —
+                            cancelling resets shop_units.status to 'available' (see
+                            cancel-allotment.ts and the interchangeEligibleRows comment
+                            above) — so it's editable/deletable like any other available
+                            stall; only a currently-allotted stall is actually blocked
+                            (matches the API's own check in
+                            api/admin/inventory/[id]/route.ts). Confirmed live,
+                            2026-12-04. */}
                         <Button
                           type='button'
                           variant='ghost'
                           size='icon'
-                          disabled={row.status === 'allotted' || row.isCancelled}
+                          disabled={row.status === 'allotted'}
                           className='size-7 text-muted-foreground hover:bg-slate-100 hover:text-[#0c2847] shrink-0 disabled:opacity-30'
-                          title={row.status === 'allotted' || row.isCancelled ? 'Cannot edit an allotted/cancelled stall' : 'Edit Stall Details'}
+                          title={row.status === 'allotted' ? 'Cannot edit an allotted stall' : 'Edit Stall Details'}
                           onClick={() => openEditDialog(row)}
                         >
                           <PencilIcon className='size-3.5' />
@@ -3167,9 +3175,9 @@ const InventoryTable = ({
                           type='button'
                           variant='ghost'
                           size='icon'
-                          disabled={row.status === 'allotted' || row.isCancelled}
+                          disabled={row.status === 'allotted'}
                           className='size-7 text-red-600 hover:bg-red-50 hover:text-red-700 shrink-0 disabled:opacity-30 disabled:text-red-600'
-                          title={row.status === 'allotted' || row.isCancelled ? 'Cannot delete an allotted/cancelled stall' : 'Delete Stall'}
+                          title={row.status === 'allotted' ? 'Cannot delete an allotted stall' : 'Delete Stall'}
                           onClick={() => {
                             setError(null)
                             setDeletingSingle(row)
