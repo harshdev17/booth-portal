@@ -8,7 +8,12 @@ import { decodeId } from '@/lib/security/opaque-id'
 
 const MOBILE_PATTERN = /^[6-9]\d{9}$/
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const APPLICATION_NUMBER_PATTERN = /^(?:IGM|KDB)-\d{4}-\d{6}$/
+
+// Looser than the system's own auto-generated format (exactly 6 digits) —
+// the admin assigns this number by hand, and real numbering for this
+// includes a category-code segment, e.g. "IGM-2026-MG-0004" (per explicit
+// request, 2026-12-04).
+const APPLICATION_NUMBER_PATTERN = /^(?:IGM|KDB)-\d{4}-[A-Z0-9-]+$/
 
 function resolveApplicationId(id: string): number | null {
   return decodeId(id) ?? (Number.isInteger(Number(id)) && Number(id) > 0 ? Number(id) : null)
@@ -49,7 +54,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const email = typeof body?.email === 'string' ? body.email.trim() : ''
 
     if (!APPLICATION_NUMBER_PATTERN.test(applicationNumber)) {
-      return NextResponse.json({ error: 'Application Number must look like e.g. IGM-2026-123456.' }, { status: 400 })
+      return NextResponse.json({ error: 'Application Number must look like e.g. IGM-2026-123456 or IGM-2026-MG-0004.' }, { status: 400 })
     }
 
     if (!representativeName) {

@@ -20,6 +20,15 @@ export const RESULT_SHEET_COLUMNS = ['Booth/Stall No.', 'Single/Double', 'Catego
 export const AUCTION_RESULT_SHEET_COLUMNS = [...RESULT_SHEET_COLUMNS, 'Final Auction Amount'] as const
 
 const APPLICATION_NUMBER_PATTERN = /^(?:IGM|KDB)-\d{4}-\d{6}$/
+
+// Looser than APPLICATION_NUMBER_PATTERN above — that one matches only the
+// system's own auto-generated format (exactly 6 digits), used wherever a
+// sheet/row must match an EXISTING application. The external-apply sheet
+// instead has the admin assign their own number by hand (per explicit
+// request, 2026-12-04), and real admin numbering for this includes a
+// category-code segment, e.g. "IGM-2026-MG-0004" — so this one only
+// requires the IGM/KDB-YYYY- prefix, then any alphanumeric/dash suffix.
+const EXTERNAL_APPLICATION_NUMBER_PATTERN = /^(?:IGM|KDB)-\d{4}-[A-Z0-9-]+$/
 const MAX_ROWS = 2000
 
 // External Category Allotment sheet: for "external apply" categories (the
@@ -164,8 +173,8 @@ function parseExternalResultSheet(lines: string[]): { rows: ResultSheetRow[]; er
     const email = fields[emailCol] ?? ''
     const amountRaw = amountCol !== -1 ? (fields[amountCol] ?? '').trim() : ''
 
-    if (!APPLICATION_NUMBER_PATTERN.test(applicationNumber)) {
-      return void fail(`Invalid Application Number "${fields[appCol] ?? ''}" (expected e.g. IGM-2026-123456).`)
+    if (!EXTERNAL_APPLICATION_NUMBER_PATTERN.test(applicationNumber)) {
+      return void fail(`Invalid Application Number "${fields[appCol] ?? ''}" (expected e.g. IGM-2026-123456 or IGM-2026-MG-0004).`)
     }
 
     if (!representativeName) return void fail('Representative Name is required.')
@@ -997,8 +1006,8 @@ export async function createExternalApplicationManually(
   const mobileNumber = input.mobileNumber.replace(/\D/g, '')
   const email = input.email.trim()
 
-  if (!APPLICATION_NUMBER_PATTERN.test(applicationNumber)) {
-    return { ok: false, error: 'Application Number must look like e.g. IGM-2026-123456.' }
+  if (!EXTERNAL_APPLICATION_NUMBER_PATTERN.test(applicationNumber)) {
+    return { ok: false, error: 'Application Number must look like e.g. IGM-2026-123456 or IGM-2026-MG-0004.' }
   }
 
   if (!representativeName) return { ok: false, error: 'Representative Name is required.' }
