@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { logAudit } from '@/lib/audit/log'
-import { query } from '@/lib/db/client'
+import { query, withTransaction } from '@/lib/db/client'
 import { stallSpansOverlap } from '@/lib/inventory/stall-range'
 import { requirePermission } from '@/lib/rbac/authorize'
 import { logServerError } from '@/lib/security/error-log'
@@ -249,7 +249,20 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       )
     }
 
-    await query(`DELETE FROM shop_units WHERE id = ?`, [shopUnitId])
+    // direct_allotments.shop_unit_id is ON DELETE RESTRICT, and a shop_unit
+    // keeps its direct_allotments row forever even after the allotment is
+    // cancelled (cancel-allotment.ts only flips its status to 'cancelled',
+    // never deletes it — the unique key on shop_unit_id means at most one
+    // such row per stall). Deleting a cancelled-allotment stall therefore
+    // always failed with an opaque "Something went wrong" (the real FK
+    // violation was only visible in the server log) — confirmed live,
+    // 2026-12-04. The active case is already refused above via
+    // allotted_to_application_id, so any direct_allotments row still
+    // present here is safely historical (cancelled/interchanged).
+    await withTransaction(async tx => {
+      await tx(`DELETE FROM direct_allotments WHERE shop_unit_id = ? AND status != 'active'`, [shopUnitId])
+      await tx(`DELETE FROM shop_units WHERE id = ?`, [shopUnitId])
+    })
 
     await logAudit({
       actorUserId: session.userId,

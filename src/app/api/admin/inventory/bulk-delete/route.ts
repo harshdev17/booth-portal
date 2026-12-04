@@ -64,6 +64,16 @@ export async function POST(request: Request) {
     const deletableIds = deletable.map(r => r.id)
 
     if (deletableIds.length > 0) {
+      // direct_allotments.shop_unit_id is ON DELETE RESTRICT and keeps its
+      // row (status flipped to 'cancelled'/'interchanged', never deleted)
+      // even after the allotment is cancelled — deleting a stall with that
+      // history would otherwise fail with an FK violation. Same fix as the
+      // single-delete route (api/admin/inventory/[id]'s DELETE handler),
+      // confirmed live, 2026-12-04.
+      await query(
+        `DELETE FROM direct_allotments WHERE shop_unit_id IN (${deletableIds.map(() => '?').join(', ')}) AND status != 'active'`,
+        deletableIds
+      )
       await query(`DELETE FROM shop_units WHERE id IN (${deletableIds.map(() => '?').join(', ')})`, deletableIds)
     }
 
