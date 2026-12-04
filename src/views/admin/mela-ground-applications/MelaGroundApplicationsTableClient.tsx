@@ -25,6 +25,7 @@ import { getApplicationStatusConfig } from '@/lib/applications/status-config'
 import type { MelaGroundApplicationRow } from '@/app/(admin)/admin/mela-ground-applications/page'
 
 type AddFormState = {
+  applicationNumber: string
   representativeName: string
   mobileNumber: string
   email: string
@@ -32,13 +33,14 @@ type AddFormState = {
 }
 
 const EMPTY_ADD_FORM: AddFormState = {
+  applicationNumber: '',
   representativeName: '',
   mobileNumber: '',
   email: '',
   paymentAmountRupees: ''
 }
 
-type EditFormState = { representativeName: string; mobileNumber: string; email: string }
+type EditFormState = { applicationNumber: string; representativeName: string; mobileNumber: string; email: string }
 
 /**
  * Add / Edit / Delete / Cancel + bulk selection for the Mela Ground
@@ -65,7 +67,7 @@ const MelaGroundApplicationsTableClient = ({
   const [addError, setAddError] = useState<string | null>(null)
 
   const [editingRow, setEditingRow] = useState<MelaGroundApplicationRow | null>(null)
-  const [editForm, setEditForm] = useState<EditFormState>({ representativeName: '', mobileNumber: '', email: '' })
+  const [editForm, setEditForm] = useState<EditFormState>({ applicationNumber: '', representativeName: '', mobileNumber: '', email: '' })
   const [editSubmitting, setEditSubmitting] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
 
@@ -103,6 +105,7 @@ const MelaGroundApplicationsTableClient = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           categoryId,
+          applicationNumber: addForm.applicationNumber.trim(),
           representativeName: addForm.representativeName.trim(),
           mobileNumber: addForm.mobileNumber.trim(),
           email: addForm.email.trim(),
@@ -131,7 +134,12 @@ const MelaGroundApplicationsTableClient = ({
   const openEdit = (row: MelaGroundApplicationRow) => {
     setEditError(null)
     setEditingRow(row)
-    setEditForm({ representativeName: row.representative_name, mobileNumber: row.mobile_number, email: row.email })
+    setEditForm({
+      applicationNumber: row.application_number,
+      representativeName: row.representative_name,
+      mobileNumber: row.mobile_number,
+      email: row.email
+    })
   }
 
   const handleEdit = async () => {
@@ -145,6 +153,7 @@ const MelaGroundApplicationsTableClient = ({
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          applicationNumber: editForm.applicationNumber.trim(),
           representativeName: editForm.representativeName.trim(),
           mobileNumber: editForm.mobileNumber.trim(),
           email: editForm.email.trim()
@@ -369,6 +378,15 @@ const MelaGroundApplicationsTableClient = ({
 
           <div className='grid gap-3'>
             <Field>
+              <FieldLabel>Application Number</FieldLabel>
+              <Input
+                placeholder='e.g. IGM-2026-123456'
+                value={addForm.applicationNumber}
+                onChange={e => setAddForm(prev => ({ ...prev, applicationNumber: e.target.value }))}
+              />
+            </Field>
+
+            <Field>
               <FieldLabel>Representative Name</FieldLabel>
               <Input
                 value={addForm.representativeName}
@@ -423,6 +441,15 @@ const MelaGroundApplicationsTableClient = ({
           </DialogHeader>
 
           <div className='grid gap-3'>
+            <Field>
+              <FieldLabel>Application Number</FieldLabel>
+              <Input
+                placeholder='e.g. IGM-2026-123456'
+                value={editForm.applicationNumber}
+                onChange={e => setEditForm(prev => ({ ...prev, applicationNumber: e.target.value }))}
+              />
+            </Field>
+
             <Field>
               <FieldLabel>Representative Name</FieldLabel>
               <Input

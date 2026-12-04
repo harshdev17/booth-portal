@@ -3,11 +3,10 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 
 import { aadhaarLast4, encryptAadhaar, hashAadhaar } from '@/lib/applications/aadhaar-crypto'
-import { generateApplicationNumber } from '@/lib/applications/application-number'
 import { resolveAllotmentAmountPaise } from '@/lib/applications/category-amount'
 import { hasActiveDuplicateApplication } from '@/lib/applications/validate-submission'
 import { logAudit } from '@/lib/audit/log'
-import { query, withTransaction, type TransactionQuery } from '@/lib/db/client'
+import { query, withTransaction } from '@/lib/db/client'
 import { buildCsv, parseCsvLine } from '@/lib/inventory/shop-units-csv'
 import { getPhysicalBoothCount, stallSpansOverlap } from '@/lib/inventory/stall-range'
 import { sendNotification } from '@/lib/notifications/service'
@@ -27,7 +26,7 @@ const MAX_ROWS = 2000
 // External Category Allotment sheet: for "external apply" categories (the
 // applicant filled a Google Form outside our system, e.g. Saras Jyotisar,
 // Mela Ground) — there is no pre-existing application to look up by number,
-// so uploading this sheet CREATES the application. Reduced to just these 3
+// so uploading this sheet CREATES the application. Reduced to just these
 // required columns + optional amount, per explicit request (2026-12-04):
 // "yahan bas payments collect karni hai" — booth/stall assignment is done
 // manually by the team afterward (the application is created with a
@@ -35,8 +34,11 @@ const MAX_ROWS = 2000
 // so the sheet no longer needs Booth/Stall No., Category (fixed by the
 // tab), Direction, Father/Husband Name, Organisation/Group Name, Aadhaar,
 // Address, State, District, or Police Station — all now filled with
-// placeholders (see parseExternalResultSheet).
-export const EXTERNAL_RESULT_SHEET_COLUMNS = ['Representative Name', 'Mobile Number', 'Email', 'Payment Amount'] as const
+// placeholders (see parseExternalResultSheet). Application Number is a
+// MANDATORY column again, per explicit follow-up request (2026-12-04): the
+// admin assigns it themselves (manually, not system-generated) — the same
+// number is then required/editable via the Add and Edit dialogs too.
+export const EXTERNAL_RESULT_SHEET_COLUMNS = ['Application Number', 'Representative Name', 'Mobile Number', 'Email', 'Payment Amount'] as const
 
 export type ResultPurpose = 'draw_allotment' | 'auction_result' | 'external_category_allotment'
 
@@ -52,8 +54,9 @@ export type ResultSheetRow = {
   finalAmountPaise: number | null
 
   // Only present for an 'external_category_allotment' sheet — see
-  // EXTERNAL_RESULT_SHEET_COLUMNS. applicationNumber above is left '' for
-  // this purpose (generated at stage time, not read from the sheet).
+  // EXTERNAL_RESULT_SHEET_COLUMNS. applicationNumber above IS read from the
+  // sheet for this purpose too (mandatory, admin-assigned — see the
+  // module-level comment on EXTERNAL_RESULT_SHEET_COLUMNS).
   externalApplicant?: {
     representativeName: string
     fatherName: string
@@ -87,8 +90,8 @@ export function buildAuctionResultSheetTemplate(): string {
 }
 
 const EXTERNAL_TEMPLATE_EXAMPLE_ROWS: Record<string, string[]> = {
-  'jyotisar saras mela 2026 – application form': ['Savitri Devi', '9876543210', 'savitri@example.com', ''],
-  'brahma sarovar mela ground commercial booth/stall': ['Ram Kumar', '9876543211', 'ramkumar@example.com', '15000']
+  'jyotisar saras mela 2026 – application form': ['IGM-2026-100001', 'Savitri Devi', '9876543210', 'savitri@example.com', ''],
+  'brahma sarovar mela ground commercial booth/stall': ['IGM-2026-100002', 'Ram Kumar', '9876543211', 'ramkumar@example.com', '15000']
 }
 
 /**
@@ -124,12 +127,14 @@ function parseExternalResultSheet(lines: string[]): { rows: ResultSheetRow[]; er
   const headers = parseCsvLine(lines[0]).map(h => h.trim().toLowerCase())
   const findCol = (names: string[]) => headers.findIndex(h => names.includes(h))
 
+  const appCol = findCol(['application number', 'application no.', 'application no', 'app no', 'app number'])
   const nameCol = findCol(['representative name', 'applicant name', 'name'])
   const mobileCol = findCol(['mobile number', 'mobile no', 'mobile'])
   const emailCol = findCol(['email', 'email id', 'e-mail'])
   const amountCol = findCol(['payment amount', 'amount'])
 
   const required: Array<[number, string]> = [
+    [appCol, 'Application Number'],
     [nameCol, 'Representative Name'],
     [mobileCol, 'Mobile Number'],
     [emailCol, 'Email']
@@ -147,16 +152,22 @@ function parseExternalResultSheet(lines: string[]): { rows: ResultSheetRow[]; er
   const rows: ResultSheetRow[] = []
   const errors: RowError[] = []
   const seenMobile = new Map<string, number>()
+  const seenApplicationNumber = new Map<string, number>()
 
   lines.slice(1).forEach((line, idx) => {
     const rowNumber = idx + 2
     const fields = parseCsvLine(line).map(f => f.trim())
     const fail = (message: string) => errors.push({ rowNumber, message })
 
+    const applicationNumber = (fields[appCol] ?? '').toUpperCase()
     const representativeName = fields[nameCol] ?? ''
     const mobileNumber = (fields[mobileCol] ?? '').replace(/\D/g, '')
     const email = fields[emailCol] ?? ''
     const amountRaw = amountCol !== -1 ? (fields[amountCol] ?? '').trim() : ''
+
+    if (!APPLICATION_NUMBER_PATTERN.test(applicationNumber)) {
+      return void fail(`Invalid Application Number "${fields[appCol] ?? ''}" (expected e.g. IGM-2026-123456).`)
+    }
 
     if (!representativeName) return void fail('Representative Name is required.')
     if (!MOBILE_PATTERN.test(mobileNumber)) return void fail(`Mobile Number "${fields[mobileCol] ?? ''}" must be a valid 10-digit Indian mobile number.`)
@@ -168,10 +179,15 @@ function parseExternalResultSheet(lines: string[]): { rows: ResultSheetRow[]; er
       return void fail('Payment Amount must be a number (0 or more), or left blank to use the default.')
     }
 
+    if (seenApplicationNumber.has(applicationNumber)) {
+      return void fail(`Application Number is also on row ${seenApplicationNumber.get(applicationNumber)} — one entry per application.`)
+    }
+
     if (seenMobile.has(mobileNumber)) {
       return void fail(`Mobile Number is also on row ${seenMobile.get(mobileNumber)} — one entry per applicant.`)
     }
 
+    seenApplicationNumber.set(applicationNumber, rowNumber)
     seenMobile.set(mobileNumber, rowNumber)
 
     // Booth/stall assignment is done manually by the team afterward (via
@@ -197,7 +213,7 @@ function parseExternalResultSheet(lines: string[]): { rows: ResultSheetRow[]; er
       shopType: 'single',
       categoryName: null,
       direction: null,
-      applicationNumber: '',
+      applicationNumber,
       finalAmountPaise: Math.round(amountRupees * 100),
       externalApplicant: {
         representativeName,
@@ -446,6 +462,13 @@ async function previewExternalResultSheet(rows: ResultSheetRow[], categoryId: nu
   const allStalls = await query<StallLookup[]>(`SELECT id, stall_number, category_id, status, allotted_to_application_id FROM shop_units`)
   const stallByNumber = new Map(stalls.map(s => [s.stall_number.toLowerCase(), s]))
 
+  const existingApplicationNumbers = await query<Array<{ application_number: string }>>(
+    `SELECT application_number FROM applications WHERE application_number IN (${rows.map(() => '?').join(', ')})`,
+    rows.map(r => r.applicationNumber)
+  )
+
+  const existingApplicationNumberSet = new Set(existingApplicationNumbers.map(r => r.application_number.toUpperCase()))
+
   let validCount = 0
   let errorCount = 0
   let newStallsCount = 0
@@ -459,6 +482,10 @@ async function previewExternalResultSheet(rows: ResultSheetRow[], categoryId: nu
     const { category, error: categoryError } = await resolveExternalCategory(categoryId)
 
     if (categoryError) issues.push(categoryError)
+
+    if (existingApplicationNumberSet.has(row.applicationNumber.toUpperCase())) {
+      issues.push(`Application Number "${row.applicationNumber}" is already in use — pick a different number.`)
+    }
 
     const isDuplicate = await hasActiveDuplicateApplication(applicant.mobileNumber, hashAadhaar(applicant.aadhaarNumber))
 
@@ -503,7 +530,7 @@ async function previewExternalResultSheet(rows: ResultSheetRow[], categoryId: nu
       shopType: row.shopType,
       direction: row.direction,
       categoryName: category?.name ?? row.categoryName ?? '—',
-      applicationNumber: '(generated on save)',
+      applicationNumber: row.applicationNumber,
       applicantName: applicant.representativeName,
       fatherName: applicant.fatherName,
       isPaymentRequired: Number(row.finalAmountPaise) > 0,
@@ -731,31 +758,6 @@ export async function previewResultSheet(
  * sheet and vice versa, since the two are independent workflows that happen
  * to share this table (migration 0087).
  */
-async function insertApplicationNumberWithRetryTx(
-  txQuery: TransactionQuery,
-  buildInsert: (applicationNumber: string) => Promise<{ insertId: number }>
-): Promise<{ insertId: number; applicationNumber: string }> {
-  const year = new Date().getFullYear()
-  const maxAttempts = 5
-
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const applicationNumber = generateApplicationNumber(year)
-
-    try {
-      const result = await buildInsert(applicationNumber)
-
-      return { insertId: result.insertId, applicationNumber }
-    } catch (error) {
-      const mysqlError = error as { code?: string }
-
-      if (mysqlError.code === 'ER_DUP_ENTRY' && attempt < maxAttempts - 1) continue
-      throw error
-    }
-  }
-
-  throw new Error('Failed to generate a unique application number after multiple attempts.')
-}
-
 /**
  * Stages an 'external_category_allotment' sheet: unlike stageResultSheet
  * below, there is no existing application per row — this is what CREATES
@@ -788,6 +790,23 @@ async function stageExternalResultSheet(
 
   if (categoryError || !fixedCategory) {
     return { ok: false, errors: [{ rowNumber: 1, message: categoryError ?? 'Category not found.' }] }
+  }
+
+  // Application Number is admin-assigned, not system-generated (per explicit
+  // request, 2026-12-04) — re-check uniqueness against live data here too,
+  // not just at preview time, since the sheet could be staged a while after
+  // it was last previewed.
+  const existingApplicationNumbers = await query<Array<{ application_number: string }>>(
+    `SELECT application_number FROM applications WHERE application_number IN (${rows.map(() => '?').join(', ')})`,
+    rows.map(r => r.applicationNumber)
+  )
+
+  const existingApplicationNumberSet = new Set(existingApplicationNumbers.map(r => r.application_number.toUpperCase()))
+
+  for (const row of rows) {
+    if (existingApplicationNumberSet.has(row.applicationNumber.toUpperCase())) {
+      errors.push({ rowNumber: row.rowNumber, message: `Application Number "${row.applicationNumber}" is already in use — pick a different number.` })
+    }
   }
 
   const categoryByRow = new Map<number, ExternalCategoryRow>()
@@ -879,41 +898,43 @@ async function stageExternalResultSheet(
         const aadhaarCiphertext = encryptAadhaar(applicant.aadhaarNumber)
         const last4 = aadhaarLast4(applicant.aadhaarNumber)
 
-        const inserted = await insertApplicationNumberWithRetryTx(q, async candidateNumber => {
-          return q<{ insertId: number }>(
-            `INSERT INTO applications (
-               application_number, category_id, email, organisation_name, representative_name, father_name,
-               police_station_name, police_station_address,
-               aadhaar_ciphertext, aadhaar_last4, aadhaar_hash,
-               address, state, district, pin_code, mobile_number,
-               work_purpose, achievement_experience,
-               status, access_token_hash
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '000000', ?, ?, '', 'approved', ?)`,
-            [
-              candidateNumber,
-              category.id,
-              applicant.email,
-              applicant.organisationName || applicant.representativeName,
-              applicant.representativeName,
-              applicant.fatherName,
-              applicant.policeStation,
-              applicant.policeStation,
-              aadhaarCiphertext,
-              last4,
-              aadhaarHash,
-              applicant.address,
-              applicant.state,
-              applicant.district,
-              applicant.mobileNumber,
-              applicant.workPurpose,
+        // Application Number is the admin-assigned value from the sheet/Add
+        // dialog (not system-generated) — per explicit request, 2026-12-04.
+        // Uniqueness was already checked against live data above; the
+        // column's own UNIQUE constraint is the final backstop.
+        const inserted = await q<{ insertId: number }>(
+          `INSERT INTO applications (
+             application_number, category_id, email, organisation_name, representative_name, father_name,
+             police_station_name, police_station_address,
+             aadhaar_ciphertext, aadhaar_last4, aadhaar_hash,
+             address, state, district, pin_code, mobile_number,
+             work_purpose, achievement_experience,
+             status, access_token_hash
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '000000', ?, ?, '', 'approved', ?)`,
+          [
+            row.applicationNumber,
+            category.id,
+            applicant.email,
+            applicant.organisationName || applicant.representativeName,
+            applicant.representativeName,
+            applicant.fatherName,
+            applicant.policeStation,
+            applicant.policeStation,
+            aadhaarCiphertext,
+            last4,
+            aadhaarHash,
+            applicant.address,
+            applicant.state,
+            applicant.district,
+            applicant.mobileNumber,
+            applicant.workPurpose,
 
-              // access_token_hash: this applicant never applied via our
-              // form, so there is no real access token — a random, unusable
-              // hash fills the NOT NULL column without granting access.
-              randomUUID()
-            ]
-          )
-        })
+            // access_token_hash: this applicant never applied via our
+            // form, so there is no real access token — a random, unusable
+            // hash fills the NOT NULL column without granting access.
+            randomUUID()
+          ]
+        )
 
         applicationId = inserted.insertId
       }
@@ -951,6 +972,7 @@ async function stageExternalResultSheet(
 }
 
 export type ManualExternalApplicationInput = {
+  applicationNumber: string
   representativeName: string
   mobileNumber: string
   email: string
@@ -972,9 +994,14 @@ export async function createExternalApplicationManually(
   uploadedByUserId: number,
   ipAddress?: string | null
 ): Promise<{ ok: true; applicationNumber: string } | { ok: false; error: string }> {
+  const applicationNumber = input.applicationNumber.trim().toUpperCase()
   const representativeName = input.representativeName.trim()
   const mobileNumber = input.mobileNumber.replace(/\D/g, '')
   const email = input.email.trim()
+
+  if (!APPLICATION_NUMBER_PATTERN.test(applicationNumber)) {
+    return { ok: false, error: 'Application Number must look like e.g. IGM-2026-123456.' }
+  }
 
   if (!representativeName) return { ok: false, error: 'Representative Name is required.' }
   if (!MOBILE_PATTERN.test(mobileNumber)) return { ok: false, error: 'Mobile Number must be a valid 10-digit Indian mobile number.' }
@@ -986,13 +1013,22 @@ export async function createExternalApplicationManually(
     return { ok: false, error: 'Payment Amount must be a number (0 or more).' }
   }
 
+  const existingApplicationNumber = await query<Array<{ id: number }>>(
+    `SELECT id FROM applications WHERE application_number = ? LIMIT 1`,
+    [applicationNumber]
+  )
+
+  if (existingApplicationNumber.length > 0) {
+    return { ok: false, error: `Application Number "${applicationNumber}" is already in use — pick a different number.` }
+  }
+
   const row: ResultSheetRow = {
     rowNumber: 1,
     stallNumber: `TBA-${randomUUID().slice(0, 8).toUpperCase()}`,
     shopType: 'single',
     categoryName: null,
     direction: null,
-    applicationNumber: '',
+    applicationNumber,
     finalAmountPaise: Math.round(amountRupees * 100),
     externalApplicant: {
       representativeName,
@@ -1017,9 +1053,9 @@ export async function createExternalApplicationManually(
 
   await declareResult(staged.batchId, uploadedByUserId, ipAddress)
 
-  // declareResult() doesn't return the declared rows themselves — look the
-  // new application back up by its (unique, random) placeholder stall
-  // number instead.
+  // declareResult() doesn't return the declared rows themselves — confirm
+  // the application was actually allotted by looking it back up via its
+  // (unique, random) placeholder stall number.
   const declared = await query<Array<{ application_number: string }>>(
     `SELECT a.application_number FROM applications a
      JOIN shop_units su ON su.allotted_to_application_id = a.id
@@ -1027,9 +1063,7 @@ export async function createExternalApplicationManually(
     [row.stallNumber]
   )
 
-  const applicationNumber = declared[0]?.application_number
-
-  if (!applicationNumber) {
+  if (!declared[0]) {
     return { ok: false, error: 'Application was created but could not be confirmed — check the Declare Result page.' }
   }
 

@@ -8,6 +8,7 @@ import { decodeId } from '@/lib/security/opaque-id'
 
 const MOBILE_PATTERN = /^[6-9]\d{9}$/
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const APPLICATION_NUMBER_PATTERN = /^(?:IGM|KDB)-\d{4}-\d{6}$/
 
 function resolveApplicationId(id: string): number | null {
   return decodeId(id) ?? (Number.isInteger(Number(id)) && Number(id) > 0 ? Number(id) : null)
@@ -42,9 +43,14 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
 
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
+    const applicationNumber = typeof body?.applicationNumber === 'string' ? body.applicationNumber.trim().toUpperCase() : ''
     const representativeName = typeof body?.representativeName === 'string' ? body.representativeName.trim() : ''
     const mobileNumber = typeof body?.mobileNumber === 'string' ? body.mobileNumber.replace(/\D/g, '') : ''
     const email = typeof body?.email === 'string' ? body.email.trim() : ''
+
+    if (!APPLICATION_NUMBER_PATTERN.test(applicationNumber)) {
+      return NextResponse.json({ error: 'Application Number must look like e.g. IGM-2026-123456.' }, { status: 400 })
+    }
 
     if (!representativeName) {
       return NextResponse.json({ error: 'Representative Name is required.' }, { status: 400 })
@@ -58,7 +64,17 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       return NextResponse.json({ error: 'A valid email address is required.' }, { status: 400 })
     }
 
-    await query(`UPDATE applications SET representative_name = ?, mobile_number = ?, email = ? WHERE id = ?`, [
+    const duplicateApplicationNumber = await query<Array<{ id: number }>>(
+      `SELECT id FROM applications WHERE application_number = ? AND id != ? LIMIT 1`,
+      [applicationNumber, applicationId]
+    )
+
+    if (duplicateApplicationNumber.length > 0) {
+      return NextResponse.json({ error: `Application Number "${applicationNumber}" is already in use — pick a different number.` }, { status: 409 })
+    }
+
+    await query(`UPDATE applications SET application_number = ?, representative_name = ?, mobile_number = ?, email = ? WHERE id = ?`, [
+      applicationNumber,
       representativeName,
       mobileNumber,
       email,
@@ -72,7 +88,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       module: 'applications',
       entityType: 'application',
       entityId: String(applicationId),
-      newValue: { representativeName, mobileNumber, email }
+      newValue: { applicationNumber, representativeName, mobileNumber, email }
     })
 
     return NextResponse.json({ success: true })

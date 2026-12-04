@@ -22,6 +22,7 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
 
     const categoryId = Number(body?.categoryId)
+    const applicationNumber = typeof body?.applicationNumber === 'string' ? body.applicationNumber : ''
     const representativeName = typeof body?.representativeName === 'string' ? body.representativeName : ''
     const mobileNumber = typeof body?.mobileNumber === 'string' ? body.mobileNumber : ''
     const email = typeof body?.email === 'string' ? body.email : ''
@@ -47,7 +48,7 @@ export async function POST(request: Request) {
 
     const result = await createExternalApplicationManually(
       categoryId,
-      { representativeName, mobileNumber, email, amountRupees },
+      { applicationNumber, representativeName, mobileNumber, email, amountRupees },
       session.userId,
       ipAddress
     )
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
       module: 'applications',
       entityType: 'application',
       entityId: result.applicationNumber,
-      newValue: { categoryId, representativeName, mobileNumber, email }
+      newValue: { categoryId, applicationNumber, representativeName, mobileNumber, email }
     })
 
     return NextResponse.json({ success: true, applicationNumber: result.applicationNumber })
