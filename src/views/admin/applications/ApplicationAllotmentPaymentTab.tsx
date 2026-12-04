@@ -102,6 +102,15 @@ export default function ApplicationAllotmentPaymentTab({
   const hasAllotment = Boolean(stallNumber) || status === 'allotted' || status === 'payment_required'
   const isDraw = selectionMethod === 'draw_of_lots' || selectionMethod === 'lucky_draw' || Boolean(drawAllocation)
 
+  // A "TBA-..." stall number is an external-apply category's (Mela Ground,
+  // Saras Jyotisar) own internal placeholder, not a real booth — the team
+  // assigns the real one manually later via Inventory's Edit dialog. Shown
+  // here as "Pending Manual Assignment" rather than the raw placeholder
+  // string, which means nothing to whoever is reading this tab (per
+  // explicit request, 2026-12-04).
+  const isPlaceholderStall = Boolean(stallNumber?.startsWith('TBA-'))
+  const displayStallNumber = isPlaceholderStall ? null : stallNumber
+
   // Status & payment calculation
   const paymentStatus = payment?.status ?? (status === 'allotted' && !expectedAmountPaise ? 'exempt' : 'pending')
   const isPaid = paymentStatus === 'success' || paymentStatus === 'paid'
@@ -206,7 +215,7 @@ export default function ApplicationAllotmentPaymentTab({
 
   const cancelAllotment = async () => {
     const confirmed = window.confirm(
-      `Are you sure you want to cancel the stall allotment for this application (Stall: ${stallNumber || '—'})?\n\nThe stall will be released immediately and become available for re-allocation.`
+      `Are you sure you want to cancel the stall allotment for this application (Stall: ${displayStallNumber || (isPlaceholderStall ? 'pending manual assignment' : '—')})?\n\nThe stall will be released immediately and become available for re-allocation.`
     )
     if (!confirmed) return
 
@@ -294,9 +303,13 @@ export default function ApplicationAllotmentPaymentTab({
               <span className='text-xs font-bold uppercase tracking-wider text-muted-foreground'>
                 Allotted Booth / Stall
               </span>
-              {stallNumber ? (
+              {displayStallNumber ? (
                 <Badge className='border-blue-300 bg-blue-100 font-mono text-blue-900'>
-                  Stall: {stallNumber}
+                  Stall: {displayStallNumber}
+                </Badge>
+              ) : isPlaceholderStall ? (
+                <Badge className='border-amber-300 bg-amber-100 text-amber-900'>
+                  Pending Manual Assignment
                 </Badge>
               ) : (
                 <Badge variant='outline' className='text-muted-foreground'>
@@ -305,14 +318,16 @@ export default function ApplicationAllotmentPaymentTab({
               )}
             </div>
             <CardTitle className='text-2xl font-extrabold text-[#0c2847] pt-1'>
-              {stallNumber || 'Pending Allotment'}
+              {displayStallNumber || (isPlaceholderStall ? 'Pending Manual Assignment' : 'Pending Allotment')}
             </CardTitle>
             <CardDescription className='text-xs'>
-              {stallNumber
+              {displayStallNumber
                 ? isDraw
                   ? 'Allocated through official Draw of Lots'
                   : 'Allocated via Direct Administration Allotment'
-                : 'Awaiting draw results or administrative allotment'}
+                : isPlaceholderStall
+                  ? 'Booth/stall will be assigned manually by the team via Inventory'
+                  : 'Awaiting draw results or administrative allotment'}
             </CardDescription>
           </CardHeader>
           <CardContent className='pt-1 space-y-1 text-xs text-muted-foreground'>
