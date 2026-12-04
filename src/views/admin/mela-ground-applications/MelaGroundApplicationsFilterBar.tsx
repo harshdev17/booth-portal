@@ -20,11 +20,11 @@ const STATUS_OPTIONS: Array<{ value: string; label: string }> = [
 ]
 
 /**
- * Same navigate-on-change pattern as ApplicationsFilterBar.tsx (main
- * Applications list) — search box debounces, selects apply immediately,
- * every filter change drops back to page 1.
+ * No category select here — this page is fixed to Mela Ground alone (see
+ * page.tsx's comment). Same navigate-on-change pattern as the main
+ * Applications list's filter bar otherwise.
  */
-const ExternalApplicationsFilterBar = ({ categories }: { categories: Array<{ id: number; name: string }> }) => {
+const MelaGroundApplicationsFilterBar = () => {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -57,7 +57,7 @@ const ExternalApplicationsFilterBar = ({ categories }: { categories: Array<{ id:
     navigate({ q: e.currentTarget.value })
   }
 
-  const hasFilters = !!(searchParams.get('q') || searchParams.get('status') || searchParams.get('category'))
+  const hasFilters = !!(searchParams.get('q') || searchParams.get('status'))
 
   return (
     <div className='flex flex-col gap-3 sm:flex-row'>
@@ -75,19 +75,6 @@ const ExternalApplicationsFilterBar = ({ categories }: { categories: Array<{ id:
       </div>
 
       <select
-        value={searchParams.get('category') ?? ''}
-        onChange={e => navigate({ category: e.target.value || null })}
-        className='h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background'
-      >
-        <option value=''>All Categories</option>
-        {categories.map(c => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
-      </select>
-
-      <select
         value={searchParams.get('status') ?? ''}
         onChange={e => navigate({ status: e.target.value || null })}
         className='h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background'
@@ -102,7 +89,7 @@ const ExternalApplicationsFilterBar = ({ categories }: { categories: Array<{ id:
       {hasFilters && (
         <button
           type='button'
-          onClick={() => navigate({ q: null, status: null, category: null })}
+          onClick={() => navigate({ q: null, status: null })}
           className='inline-flex items-center justify-center rounded-md border border-input px-3 py-2 text-sm font-medium hover:bg-muted transition'
         >
           Clear
@@ -112,4 +99,4 @@ const ExternalApplicationsFilterBar = ({ categories }: { categories: Array<{ id:
   )
 }
 
-export default ExternalApplicationsFilterBar
+export default MelaGroundApplicationsFilterBar

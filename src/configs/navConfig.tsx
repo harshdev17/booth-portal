@@ -76,8 +76,8 @@ export const navItems: NavItem[] = [
       },
       {
         icon: 'Building2',
-        label: 'External Category Applications',
-        href: '/admin/external-applications',
+        label: 'Mela Ground Applications',
+        href: '/admin/mela-ground-applications',
         permission: 'application:view'
       }
     ]

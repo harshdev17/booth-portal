@@ -16,7 +16,6 @@ type ExportRow = {
   representative_name: string
   mobile_number: string
   email: string
-  category_name: string
   stall_number: string | null
   status: string
   payment_status: string | null
@@ -25,25 +24,30 @@ type ExportRow = {
 }
 
 /**
- * CSV export for the External Category Applications page — honours the
- * same category/status/q filters currently applied on screen (per explicit
+ * CSV export for the Mela Ground Applications page — fixed to the Mela
+ * Ground category (resolved the same way page.tsx does), honours the
+ * same status/q filters currently applied on screen (per explicit
  * request, 2026-12-04: "export ka option on basis of filters").
  */
 export async function GET(request: NextRequest) {
   try {
     const session = await requirePermission('application:view')
 
-    const categoryParam = request.nextUrl.searchParams.get('category')
     const statusParam = request.nextUrl.searchParams.get('status')
     const q = request.nextUrl.searchParams.get('q')
 
-    const conditions = [`c.external_apply_url IS NOT NULL`]
-    const params: unknown[] = []
+    const categoryRows = await query<Array<{ id: number }>>(
+      `SELECT id FROM categories WHERE external_apply_url IS NOT NULL AND name LIKE '%Mela Ground%' LIMIT 1`
+    )
 
-    if (categoryParam) {
-      conditions.push(`a.category_id = ?`)
-      params.push(Number(categoryParam))
+    const category = categoryRows[0] ?? null
+
+    if (!category) {
+      return new Response('No category matching "Mela Ground" with an external-apply form was found.', { status: 404 })
     }
+
+    const conditions = [`a.category_id = ?`]
+    const params: unknown[] = [category.id]
 
     if (statusParam) {
       conditions.push(`a.status = ?`)
@@ -59,14 +63,12 @@ export async function GET(request: NextRequest) {
 
     const rows = await query<ExportRow[]>(
       `SELECT a.application_number, a.representative_name, a.mobile_number, a.email,
-              c.name AS category_name,
               COALESCE(su.stall_number, da_su.stall_number) AS stall_number,
               a.status,
               COALESCE(p.status, da.payment_status) AS payment_status,
               COALESCE(p.amount_paise, da.payment_amount_paise) AS payment_amount_paise,
               a.created_at
        FROM applications a
-       JOIN categories c ON c.id = a.category_id
        LEFT JOIN shop_units su ON su.allotted_to_application_id = a.id
        LEFT JOIN direct_allotments da ON da.application_id = a.id AND da.status = 'active'
        LEFT JOIN shop_units da_su ON da_su.id = da.shop_unit_id
@@ -85,14 +87,13 @@ export async function GET(request: NextRequest) {
       params
     )
 
-    const header = ['Application Number', 'Representative Name', 'Mobile Number', 'Email', 'Category', 'Stall Number', 'Status', 'Payment Status', 'Amount (₹)', 'Created At']
+    const header = ['Application Number', 'Representative Name', 'Mobile Number', 'Email', 'Stall Number', 'Status', 'Payment Status', 'Amount (₹)', 'Created At']
 
     const body = rows.map(row => [
       row.application_number,
       row.representative_name,
       row.mobile_number,
       row.email,
-      row.category_name,
       row.stall_number ?? '',
       getApplicationStatusConfig(row.status).label,
       row.payment_status ?? '',
@@ -105,21 +106,21 @@ export async function GET(request: NextRequest) {
     await logAudit({
       actorUserId: session.userId,
       actorRoleKey: session.role.key,
-      action: 'external_applications.exported',
+      action: 'mela_ground_applications.exported',
       module: 'applications',
       entityType: 'application',
       entityId: 'filtered',
-      newValue: { rowCount: rows.length, category: categoryParam, status: statusParam, q }
+      newValue: { rowCount: rows.length, status: statusParam, q }
     })
 
     return new Response(csv, {
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="external-category-applications-${new Date().toISOString().slice(0, 10)}.csv"`
+        'Content-Disposition': `attachment; filename="mela-ground-applications-${new Date().toISOString().slice(0, 10)}.csv"`
       }
     })
   } catch (error) {
-    logServerError('api.admin.external-applications.export', error)
+    logServerError('api.admin.mela-ground-applications.export', error)
 
     return new Response('Failed to generate export.', { status: 500 })
   }

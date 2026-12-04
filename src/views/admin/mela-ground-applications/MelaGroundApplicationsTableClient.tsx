@@ -21,14 +21,10 @@ import {
 } from '@/components/ui/dialog'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { getApplicationStatusConfig } from '@/lib/applications/status-config'
-import type { ExternalApplicationRow } from '@/app/(admin)/admin/external-applications/page'
-
-type Category = { id: number; name: string }
+import type { MelaGroundApplicationRow } from '@/app/(admin)/admin/mela-ground-applications/page'
 
 type AddFormState = {
-  categoryId: string
   representativeName: string
   mobileNumber: string
   email: string
@@ -36,7 +32,6 @@ type AddFormState = {
 }
 
 const EMPTY_ADD_FORM: AddFormState = {
-  categoryId: '',
   representativeName: '',
   mobileNumber: '',
   email: '',
@@ -46,14 +41,21 @@ const EMPTY_ADD_FORM: AddFormState = {
 type EditFormState = { representativeName: string; mobileNumber: string; email: string }
 
 /**
- * Add / Edit / Delete / Cancel + bulk selection for the External Category
- * Applications page — per explicit request, 2026-12-04 ("manual, add,
- * edit, delete, cancel, bulk selection mai bhi dena options"). Mutations
- * call router.refresh() instead of patching local state — this table is
- * server-paginated/filtered, so re-fetching from the server keeps it
- * correct with whatever filters are currently applied.
+ * Add / Edit / Delete / Cancel + bulk selection for the Mela Ground
+ * Applications page — per explicit request, 2026-12-04. Category is fixed
+ * (passed in as categoryId, no selector) since this page is dedicated to
+ * Mela Ground alone. Mutations call router.refresh() instead of patching
+ * local state — this table is server-paginated/filtered, so re-fetching
+ * from the server keeps it correct with whatever filters are currently
+ * applied.
  */
-const ExternalApplicationsTableClient = ({ rows, categories }: { rows: ExternalApplicationRow[]; categories: Category[] }) => {
+const MelaGroundApplicationsTableClient = ({
+  rows,
+  categoryId
+}: {
+  rows: MelaGroundApplicationRow[]
+  categoryId: number | null
+}) => {
   const router = useRouter()
 
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
@@ -62,7 +64,7 @@ const ExternalApplicationsTableClient = ({ rows, categories }: { rows: ExternalA
   const [addSubmitting, setAddSubmitting] = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
 
-  const [editingRow, setEditingRow] = useState<ExternalApplicationRow | null>(null)
+  const [editingRow, setEditingRow] = useState<MelaGroundApplicationRow | null>(null)
   const [editForm, setEditForm] = useState<EditFormState>({ representativeName: '', mobileNumber: '', email: '' })
   const [editSubmitting, setEditSubmitting] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
@@ -86,15 +88,21 @@ const ExternalApplicationsTableClient = ({ rows, categories }: { rows: ExternalA
   }
 
   const handleAdd = async () => {
+    if (categoryId === null) {
+      setAddError('Mela Ground category could not be resolved — cannot create an application.')
+
+      return
+    }
+
     setAddSubmitting(true)
     setAddError(null)
 
     try {
-      const response = await fetch('/api/admin/external-applications', {
+      const response = await fetch('/api/admin/mela-ground-applications', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          categoryId: Number(addForm.categoryId),
+          categoryId,
           representativeName: addForm.representativeName.trim(),
           mobileNumber: addForm.mobileNumber.trim(),
           email: addForm.email.trim(),
@@ -120,7 +128,7 @@ const ExternalApplicationsTableClient = ({ rows, categories }: { rows: ExternalA
     }
   }
 
-  const openEdit = (row: ExternalApplicationRow) => {
+  const openEdit = (row: MelaGroundApplicationRow) => {
     setEditError(null)
     setEditingRow(row)
     setEditForm({ representativeName: row.representative_name, mobileNumber: row.mobile_number, email: row.email })
@@ -133,7 +141,7 @@ const ExternalApplicationsTableClient = ({ rows, categories }: { rows: ExternalA
     setEditError(null)
 
     try {
-      const response = await fetch(`/api/admin/external-applications/${editingRow.id}`, {
+      const response = await fetch(`/api/admin/mela-ground-applications/${editingRow.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -160,22 +168,22 @@ const ExternalApplicationsTableClient = ({ rows, categories }: { rows: ExternalA
     }
   }
 
-  const cancelOne = async (row: ExternalApplicationRow) => {
+  const cancelOne = async (row: MelaGroundApplicationRow) => {
     if (!confirm(`Cancel the allotment for ${row.application_number}?`)) return
 
     await fetch(`/api/admin/applications/${row.id}/cancel-allotment`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reason: 'Cancelled from External Category Applications page' })
+      body: JSON.stringify({ reason: 'Cancelled from Mela Ground Applications page' })
     })
 
     router.refresh()
   }
 
-  const deleteOne = async (row: ExternalApplicationRow) => {
+  const deleteOne = async (row: MelaGroundApplicationRow) => {
     if (!confirm(`Delete ${row.application_number} permanently? This cannot be undone.`)) return
 
-    const response = await fetch(`/api/admin/external-applications/${row.id}`, { method: 'DELETE' })
+    const response = await fetch(`/api/admin/mela-ground-applications/${row.id}`, { method: 'DELETE' })
     const body = await response.json()
 
     if (!response.ok) {
@@ -199,7 +207,7 @@ const ExternalApplicationsTableClient = ({ rows, categories }: { rows: ExternalA
           fetch(`/api/admin/applications/${id}/cancel-allotment`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ reason: 'Bulk cancelled from External Category Applications page' })
+            body: JSON.stringify({ reason: 'Bulk cancelled from Mela Ground Applications page' })
           })
         )
       )
@@ -222,7 +230,7 @@ const ExternalApplicationsTableClient = ({ rows, categories }: { rows: ExternalA
     try {
       const results = await Promise.all(
         Array.from(selectedIds).map(async id => {
-          const response = await fetch(`/api/admin/external-applications/${id}`, { method: 'DELETE' })
+          const response = await fetch(`/api/admin/mela-ground-applications/${id}`, { method: 'DELETE' })
 
           return response.ok
         })
@@ -245,7 +253,7 @@ const ExternalApplicationsTableClient = ({ rows, categories }: { rows: ExternalA
     <>
       <CardContent className='p-0'>
         <div className='flex flex-wrap items-center gap-2 p-4 border-b'>
-          <Button type='button' size='sm' onClick={() => setAddOpen(true)}>
+          <Button type='button' size='sm' onClick={() => setAddOpen(true)} disabled={categoryId === null}>
             <PlusIcon className='size-4' />
             Add
           </Button>
@@ -289,7 +297,6 @@ const ExternalApplicationsTableClient = ({ rows, categories }: { rows: ExternalA
                   <th className='py-3 px-4'>Application No.</th>
                   <th className='py-3 px-4'>Applicant</th>
                   <th className='py-3 px-4'>Contact</th>
-                  <th className='py-3 px-4'>Category</th>
                   <th className='py-3 px-4'>Stall</th>
                   <th className='py-3 px-4'>Status</th>
                   <th className='py-3 px-4'>Payment</th>
@@ -317,7 +324,6 @@ const ExternalApplicationsTableClient = ({ rows, categories }: { rows: ExternalA
                         <p className='font-mono font-medium text-slate-800'>{row.mobile_number}</p>
                         <p className='text-muted-foreground truncate max-w-[180px]'>{row.email}</p>
                       </td>
-                      <td className='py-3.5 px-4 text-sm'>{row.category_name}</td>
                       <td className='py-3.5 px-4 font-mono text-xs'>{row.stall_number ?? '—'}</td>
                       <td className='py-3.5 px-4'>
                         <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${statusCfg.color}`}>
@@ -356,28 +362,12 @@ const ExternalApplicationsTableClient = ({ rows, categories }: { rows: ExternalA
           <DialogHeader>
             <DialogTitle>Add Application</DialogTitle>
             <DialogDescription>
-              Creates a new application for an external-apply category and starts payment collection — same as a 1-row Declare
-              Result upload.
+              Creates a new Mela Ground application and starts payment collection — same as a 1-row Declare Result upload. Booth
+              number is assigned manually later via Inventory.
             </DialogDescription>
           </DialogHeader>
 
           <div className='grid gap-3'>
-            <Field>
-              <FieldLabel>Category</FieldLabel>
-              <Select value={addForm.categoryId} onValueChange={value => setAddForm(prev => ({ ...prev, categoryId: value ?? prev.categoryId }))}>
-                <SelectTrigger>
-                  <SelectValue placeholder='Select category' />
-                </SelectTrigger>
-                <SelectContent>
-                  {categories.map(c => (
-                    <SelectItem key={c.id} value={String(c.id)}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-
             <Field>
               <FieldLabel>Representative Name</FieldLabel>
               <Input
@@ -473,4 +463,4 @@ const ExternalApplicationsTableClient = ({ rows, categories }: { rows: ExternalA
   )
 }
 
-export default ExternalApplicationsTableClient
+export default MelaGroundApplicationsTableClient

@@ -68,7 +68,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     await logAudit({
       actorUserId: session.userId,
       actorRoleKey: session.role.key,
-      action: 'external_applications.updated',
+      action: 'mela_ground_applications.updated',
       module: 'applications',
       entityType: 'application',
       entityId: String(applicationId),
@@ -77,7 +77,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
     return NextResponse.json({ success: true })
   } catch (error) {
-    logServerError('api.admin.external-applications.update', error)
+    logServerError('api.admin.mela-ground-applications.update', error)
 
     return NextResponse.json({ error: 'Something went wrong while updating this application.' }, { status: 500 })
   }
@@ -144,7 +144,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     await logAudit({
       actorUserId: session.userId,
       actorRoleKey: session.role.key,
-      action: 'external_applications.deleted',
+      action: 'mela_ground_applications.deleted',
       module: 'applications',
       entityType: 'application',
       entityId: String(applicationId),
@@ -153,7 +153,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
 
     return NextResponse.json({ success: true })
   } catch (error) {
-    logServerError('api.admin.external-applications.delete', error)
+    logServerError('api.admin.mela-ground-applications.delete', error)
 
     return NextResponse.json({ error: 'Something went wrong while deleting this application.' }, { status: 500 })
   }

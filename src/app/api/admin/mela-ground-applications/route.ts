@@ -8,7 +8,7 @@ import { logServerError } from '@/lib/security/error-log'
 import { getRequestMeta } from '@/lib/security/request-meta'
 
 /**
- * Manual single-entry "Add" for the External Category Applications page —
+ * Manual single-entry "Add" for the Mela Ground Applications page —
  * per explicit request, 2026-12-04 ("manual, add... options ye sab"). Runs
  * through the exact same stage+declare pipeline as a 1-row CSV upload (see
  * createExternalApplicationManually), so the result (and notification) is
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     await logAudit({
       actorUserId: session.userId,
       actorRoleKey: session.role.key,
-      action: 'external_applications.created_manually',
+      action: 'mela_ground_applications.created_manually',
       module: 'applications',
       entityType: 'application',
       entityId: result.applicationNumber,
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, applicationNumber: result.applicationNumber })
   } catch (error) {
-    logServerError('api.admin.external-applications.create', error)
+    logServerError('api.admin.mela-ground-applications.create', error)
 
     return NextResponse.json({ error: 'Something went wrong while creating this application.' }, { status: 500 })
   }

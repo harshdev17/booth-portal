@@ -9,24 +9,22 @@ import { query } from '@/lib/db/client'
 import { parsePageSize, resolveLimit } from '@/lib/pagination'
 import { requirePermission } from '@/lib/rbac/authorize'
 import { encodeId } from '@/lib/security/opaque-id'
-import ExternalApplicationsFilterBar from '@/views/admin/external-applications/ExternalApplicationsFilterBar'
-import ExternalApplicationsTableClient from '@/views/admin/external-applications/ExternalApplicationsTableClient'
+import MelaGroundApplicationsFilterBar from '@/views/admin/mela-ground-applications/MelaGroundApplicationsFilterBar'
+import MelaGroundApplicationsTableClient from '@/views/admin/mela-ground-applications/MelaGroundApplicationsTableClient'
 
 const DEFAULT_PAGE_SIZE = 25
 
 export const metadata: Metadata = {
-  title: 'External Category Applications — IGM Admin Portal'
+  title: 'Mela Ground Applications — IGM Admin Portal'
 }
 
-export type ExternalApplicationRow = {
+export type MelaGroundApplicationRow = {
   id: number
   encoded_id: string
   application_number: string
   representative_name: string
   mobile_number: string
   email: string
-  category_id: number
-  category_name: string
   stall_number: string | null
   status: string
   payment_status: string | null
@@ -35,35 +33,34 @@ export type ExternalApplicationRow = {
 }
 
 /**
- * Lists every application created via the "external-apply" categories'
- * Declare Result upload (Saras Jyotisar, Mela Ground, etc. — categories
- * with external_apply_url set, whose applicants fill a Google Form outside
- * this portal). Separate from the main Applications list per explicit
- * request (2026-12-04): a dedicated sidebar page, filterable and
- * exportable on its own, since this data arrives through a different route
- * (a 3-field CSV upload, not the public apply form) and an admin tracking
- * it wants it isolated from the main application pipeline.
+ * Dedicated page for Mela Ground's own applications, created via its
+ * Declare Result tab's Google-Form-applicant upload (or the Add dialog
+ * here). Per explicit request (2026-12-04): a page named for Mela Ground
+ * specifically, not a shared "External Category" list across every
+ * external-apply category — Saras Jyotisar gets its own separate page when
+ * that's asked for, rather than a category filter on this one.
  */
-const ExternalApplicationsPage = async ({
+const MelaGroundApplicationsPage = async ({
   searchParams
 }: {
-  searchParams: Promise<{ category?: string; status?: string; q?: string; page?: string; pageSize?: string }>
+  searchParams: Promise<{ status?: string; q?: string; page?: string; pageSize?: string }>
 }) => {
   await requirePermission('application:view')
 
-  const { category: categoryParam, status: statusParam, q, page: pageParam, pageSize: pageSizeParam } = await searchParams
+  const { status: statusParam, q, page: pageParam, pageSize: pageSizeParam } = await searchParams
   const pageSize = parsePageSize(pageSizeParam, DEFAULT_PAGE_SIZE)
   const page = pageSize === 'all' ? 1 : Math.max(1, Number(pageParam) || 1)
   const limit = resolveLimit(pageSize)
   const offset = pageSize === 'all' ? 0 : (page - 1) * pageSize
 
-  const conditions = [`c.external_apply_url IS NOT NULL`]
-  const params: unknown[] = []
+  const categoryRows = await query<Array<{ id: number; name: string }>>(
+    `SELECT id, name FROM categories WHERE external_apply_url IS NOT NULL AND name LIKE '%Mela Ground%' LIMIT 1`
+  )
 
-  if (categoryParam) {
-    conditions.push(`a.category_id = ?`)
-    params.push(Number(categoryParam))
-  }
+  const category = categoryRows[0] ?? null
+
+  const conditions = category ? [`a.category_id = ?`] : [`1 = 0`]
+  const params: unknown[] = category ? [category.id] : []
 
   if (statusParam) {
     conditions.push(`a.status = ?`)
@@ -79,17 +76,15 @@ const ExternalApplicationsPage = async ({
 
   const whereClause = `WHERE ${conditions.join(' AND ')}`
 
-  const [rawRows, countRows, categories] = await Promise.all([
-    query<Omit<ExternalApplicationRow, 'encoded_id'>[]>(
+  const [rawRows, countRows] = await Promise.all([
+    query<Omit<MelaGroundApplicationRow, 'encoded_id'>[]>(
       `SELECT a.id, a.application_number, a.representative_name, a.mobile_number, a.email,
-              a.category_id, c.name AS category_name,
               COALESCE(su.stall_number, da_su.stall_number) AS stall_number,
               a.status,
               COALESCE(p.status, da.payment_status) AS payment_status,
               COALESCE(p.amount_paise, da.payment_amount_paise) AS payment_amount_paise,
               a.created_at
        FROM applications a
-       JOIN categories c ON c.id = a.category_id
        LEFT JOIN shop_units su ON su.allotted_to_application_id = a.id
        LEFT JOIN direct_allotments da ON da.application_id = a.id AND da.status = 'active'
        LEFT JOIN shop_units da_su ON da_su.id = da.shop_unit_id
@@ -108,16 +103,10 @@ const ExternalApplicationsPage = async ({
        LIMIT ${limit} OFFSET ${offset}`,
       params
     ),
-    query<Array<{ total: number }>>(
-      `SELECT COUNT(*) AS total FROM applications a JOIN categories c ON c.id = a.category_id ${whereClause}`,
-      params
-    ),
-    query<Array<{ id: number; name: string }>>(
-      `SELECT id, name FROM categories WHERE external_apply_url IS NOT NULL ORDER BY display_order, name`
-    )
+    query<Array<{ total: number }>>(`SELECT COUNT(*) AS total FROM applications a ${whereClause}`, params)
   ])
 
-  const rows: ExternalApplicationRow[] = rawRows.map(r => ({ ...r, encoded_id: encodeId(r.id) }))
+  const rows: MelaGroundApplicationRow[] = rawRows.map(r => ({ ...r, encoded_id: encodeId(r.id) }))
 
   const total = countRows[0]?.total ?? 0
   const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(total / pageSize))
@@ -126,7 +115,6 @@ const ExternalApplicationsPage = async ({
     const sp = new URLSearchParams()
     const merged = { page, pageSize, ...overrides }
 
-    if (categoryParam) sp.set('category', categoryParam)
     if (statusParam) sp.set('status', statusParam)
     if (q) sp.set('q', q)
     if (merged.pageSize !== DEFAULT_PAGE_SIZE) sp.set('pageSize', String(merged.pageSize))
@@ -134,12 +122,11 @@ const ExternalApplicationsPage = async ({
 
     const qs = sp.toString()
 
-    return qs ? `/admin/external-applications?${qs}` : '/admin/external-applications'
+    return qs ? `/admin/mela-ground-applications?${qs}` : '/admin/mela-ground-applications'
   }
 
   const exportQs = new URLSearchParams()
 
-  if (categoryParam) exportQs.set('category', categoryParam)
   if (statusParam) exportQs.set('status', statusParam)
   if (q) exportQs.set('q', q)
 
@@ -147,22 +134,30 @@ const ExternalApplicationsPage = async ({
     <div className='flex flex-col gap-6'>
       <div className='flex flex-wrap items-start justify-between gap-4'>
         <div>
-          <h1 className='text-2xl font-bold tracking-tight text-[#0c2847]'>External Category Applications</h1>
+          <h1 className='text-2xl font-bold tracking-tight text-[#0c2847]'>Mela Ground Applications</h1>
           <p className='text-sm text-muted-foreground'>
-            Applications created from an external-apply category&apos;s Declare Result upload (Saras Jyotisar, Mela Ground, etc.)
-            — applicants who filled a Google Form outside this portal.
+            Applications for Mela Ground (applicants filled a Google Form outside this portal) — created via the Declare Result
+            upload or the Add button below.
           </p>
         </div>
 
-        <Button variant='outline' render={<a href={`/api/admin/external-applications/export?${exportQs.toString()}`} />}>
+        <Button variant='outline' render={<a href={`/api/admin/mela-ground-applications/export?${exportQs.toString()}`} />}>
           <DownloadIcon className='size-4' />
           Export to CSV
         </Button>
       </div>
 
+      {!category && (
+        <Card className='shadow-xs border-red-200'>
+          <CardContent className='pt-6 text-sm text-red-700'>
+            No category matching &quot;Mela Ground&quot; with an external-apply form was found — set one up under Settings first.
+          </CardContent>
+        </Card>
+      )}
+
       <Card className='shadow-xs'>
         <CardContent className='pt-6'>
-          <ExternalApplicationsFilterBar categories={categories} />
+          <MelaGroundApplicationsFilterBar />
         </CardContent>
       </Card>
 
@@ -171,7 +166,7 @@ const ExternalApplicationsPage = async ({
           <CardTitle className='text-base font-bold text-[#0c2847]'>Applications</CardTitle>
           <CardDescription className='text-xs'>{total} application(s)</CardDescription>
         </CardHeader>
-        <ExternalApplicationsTableClient rows={rows} categories={categories} />
+        <MelaGroundApplicationsTableClient rows={rows} categoryId={category?.id ?? null} />
         <TablePagination
           page={page}
           totalPages={totalPages}
@@ -185,4 +180,4 @@ const ExternalApplicationsPage = async ({
   )
 }
 
-export default ExternalApplicationsPage
+export default MelaGroundApplicationsPage
