@@ -81,6 +81,15 @@ export async function listReleasableApplications(
      ) p ON p.application_id = a.id
      WHERE a.allotment_letter_released_at IS NULL
        AND COALESCE(su.stall_number, da_su.stall_number) IS NOT NULL
+       -- A "TBA-..." stall number is an external-apply category's (Mela
+       -- Ground, Saras Jyotisar) own internal placeholder — the real booth
+       -- is assigned manually by the team afterward, via Inventory's Edit
+       -- dialog, which renames it away from "TBA-...". Never releasable
+       -- until that rename happens, so the applicant is never sent a
+       -- letter/WhatsApp message naming a placeholder as their booth
+       -- (per explicit request, 2026-12-04 — paying the fee must not by
+       -- itself make a Mela Ground applicant's booth number go out).
+       AND COALESCE(su.stall_number, da_su.stall_number) NOT LIKE 'TBA-%'
        -- A stall's own status, not just having a stall_number, says whether
        -- its allotment payment actually went through: 'reserved' means
        -- payment is still pending (see api/admin/inventory/route.ts and
