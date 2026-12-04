@@ -950,6 +950,92 @@ async function stageExternalResultSheet(
   }
 }
 
+export type ManualExternalApplicationInput = {
+  representativeName: string
+  mobileNumber: string
+  email: string
+  amountRupees?: number | null
+}
+
+/**
+ * The "Add" button on the External Category Applications page (one manual
+ * entry at a time, no CSV) — per explicit request, 2026-12-04. Builds the
+ * exact same single-row shape parseExternalResultSheet would, then runs it
+ * through the real stage + declare pipeline (same as a 1-row CSV upload),
+ * so this produces an identical result — including the same WhatsApp/email
+ * notification — with no separate, duplicated creation logic to drift out
+ * of sync with the CSV path.
+ */
+export async function createExternalApplicationManually(
+  categoryId: number,
+  input: ManualExternalApplicationInput,
+  uploadedByUserId: number,
+  ipAddress?: string | null
+): Promise<{ ok: true; applicationNumber: string } | { ok: false; error: string }> {
+  const representativeName = input.representativeName.trim()
+  const mobileNumber = input.mobileNumber.replace(/\D/g, '')
+  const email = input.email.trim()
+
+  if (!representativeName) return { ok: false, error: 'Representative Name is required.' }
+  if (!MOBILE_PATTERN.test(mobileNumber)) return { ok: false, error: 'Mobile Number must be a valid 10-digit Indian mobile number.' }
+  if (!EMAIL_PATTERN.test(email)) return { ok: false, error: 'A valid email address is required.' }
+
+  const amountRupees = input.amountRupees === null || input.amountRupees === undefined ? DEFAULT_EXTERNAL_AMOUNT_RUPEES : input.amountRupees
+
+  if (!Number.isFinite(amountRupees) || amountRupees < 0) {
+    return { ok: false, error: 'Payment Amount must be a number (0 or more).' }
+  }
+
+  const row: ResultSheetRow = {
+    rowNumber: 1,
+    stallNumber: `TBA-${randomUUID().slice(0, 8).toUpperCase()}`,
+    shopType: 'single',
+    categoryName: null,
+    direction: null,
+    applicationNumber: '',
+    finalAmountPaise: Math.round(amountRupees * 100),
+    externalApplicant: {
+      representativeName,
+      fatherName: '—',
+      organisationName: '',
+      aadhaarNumber: `00${mobileNumber}`,
+      address: '—',
+      state: 'Haryana',
+      district: 'Kurukshetra',
+      policeStation: '—',
+      mobileNumber,
+      email,
+      workPurpose: '—'
+    }
+  }
+
+  const staged = await stageExternalResultSheet([row], uploadedByUserId, categoryId)
+
+  if (!staged.ok) {
+    return { ok: false, error: staged.errors[0]?.message ?? 'Could not create this application.' }
+  }
+
+  await declareResult(staged.batchId, uploadedByUserId, ipAddress)
+
+  // declareResult() doesn't return the declared rows themselves — look the
+  // new application back up by its (unique, random) placeholder stall
+  // number instead.
+  const declared = await query<Array<{ application_number: string }>>(
+    `SELECT a.application_number FROM applications a
+     JOIN shop_units su ON su.allotted_to_application_id = a.id
+     WHERE su.stall_number = ? LIMIT 1`,
+    [row.stallNumber]
+  )
+
+  const applicationNumber = declared[0]?.application_number
+
+  if (!applicationNumber) {
+    return { ok: false, error: 'Application was created but could not be confirmed — check the Declare Result page.' }
+  }
+
+  return { ok: true, applicationNumber }
+}
+
 export async function stageResultSheet(
   rows: ResultSheetRow[],
   uploadedByUserId: number,

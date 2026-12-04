@@ -1,0 +1,476 @@
+'use client'
+
+import { useState } from 'react'
+
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+
+import { Building2Icon, Loader2Icon, PencilIcon, PlusIcon, Trash2Icon, XCircleIcon } from 'lucide-react'
+
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { CardContent } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { getApplicationStatusConfig } from '@/lib/applications/status-config'
+import type { ExternalApplicationRow } from '@/app/(admin)/admin/external-applications/page'
+
+type Category = { id: number; name: string }
+
+type AddFormState = {
+  categoryId: string
+  representativeName: string
+  mobileNumber: string
+  email: string
+  paymentAmountRupees: string
+}
+
+const EMPTY_ADD_FORM: AddFormState = {
+  categoryId: '',
+  representativeName: '',
+  mobileNumber: '',
+  email: '',
+  paymentAmountRupees: ''
+}
+
+type EditFormState = { representativeName: string; mobileNumber: string; email: string }
+
+/**
+ * Add / Edit / Delete / Cancel + bulk selection for the External Category
+ * Applications page — per explicit request, 2026-12-04 ("manual, add,
+ * edit, delete, cancel, bulk selection mai bhi dena options"). Mutations
+ * call router.refresh() instead of patching local state — this table is
+ * server-paginated/filtered, so re-fetching from the server keeps it
+ * correct with whatever filters are currently applied.
+ */
+const ExternalApplicationsTableClient = ({ rows, categories }: { rows: ExternalApplicationRow[]; categories: Category[] }) => {
+  const router = useRouter()
+
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
+  const [addOpen, setAddOpen] = useState(false)
+  const [addForm, setAddForm] = useState<AddFormState>(EMPTY_ADD_FORM)
+  const [addSubmitting, setAddSubmitting] = useState(false)
+  const [addError, setAddError] = useState<string | null>(null)
+
+  const [editingRow, setEditingRow] = useState<ExternalApplicationRow | null>(null)
+  const [editForm, setEditForm] = useState<EditFormState>({ representativeName: '', mobileNumber: '', email: '' })
+  const [editSubmitting, setEditSubmitting] = useState(false)
+  const [editError, setEditError] = useState<string | null>(null)
+
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkError, setBulkError] = useState<string | null>(null)
+
+  const toggleOne = (id: number, checked: boolean) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev)
+
+      if (checked) next.add(id)
+      else next.delete(id)
+
+      return next
+    })
+  }
+
+  const toggleAll = (checked: boolean) => {
+    setSelectedIds(checked ? new Set(rows.map(r => r.id)) : new Set())
+  }
+
+  const handleAdd = async () => {
+    setAddSubmitting(true)
+    setAddError(null)
+
+    try {
+      const response = await fetch('/api/admin/external-applications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          categoryId: Number(addForm.categoryId),
+          representativeName: addForm.representativeName.trim(),
+          mobileNumber: addForm.mobileNumber.trim(),
+          email: addForm.email.trim(),
+          paymentAmountRupees: addForm.paymentAmountRupees.trim() === '' ? null : Number(addForm.paymentAmountRupees)
+        })
+      })
+
+      const body = await response.json()
+
+      if (!response.ok) {
+        setAddError(body.error ?? 'Could not create this application.')
+
+        return
+      }
+
+      setAddOpen(false)
+      setAddForm(EMPTY_ADD_FORM)
+      router.refresh()
+    } catch {
+      setAddError('Could not reach the server.')
+    } finally {
+      setAddSubmitting(false)
+    }
+  }
+
+  const openEdit = (row: ExternalApplicationRow) => {
+    setEditError(null)
+    setEditingRow(row)
+    setEditForm({ representativeName: row.representative_name, mobileNumber: row.mobile_number, email: row.email })
+  }
+
+  const handleEdit = async () => {
+    if (!editingRow) return
+
+    setEditSubmitting(true)
+    setEditError(null)
+
+    try {
+      const response = await fetch(`/api/admin/external-applications/${editingRow.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          representativeName: editForm.representativeName.trim(),
+          mobileNumber: editForm.mobileNumber.trim(),
+          email: editForm.email.trim()
+        })
+      })
+
+      const body = await response.json()
+
+      if (!response.ok) {
+        setEditError(body.error ?? 'Could not update this application.')
+
+        return
+      }
+
+      setEditingRow(null)
+      router.refresh()
+    } catch {
+      setEditError('Could not reach the server.')
+    } finally {
+      setEditSubmitting(false)
+    }
+  }
+
+  const cancelOne = async (row: ExternalApplicationRow) => {
+    if (!confirm(`Cancel the allotment for ${row.application_number}?`)) return
+
+    await fetch(`/api/admin/applications/${row.id}/cancel-allotment`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: 'Cancelled from External Category Applications page' })
+    })
+
+    router.refresh()
+  }
+
+  const deleteOne = async (row: ExternalApplicationRow) => {
+    if (!confirm(`Delete ${row.application_number} permanently? This cannot be undone.`)) return
+
+    const response = await fetch(`/api/admin/external-applications/${row.id}`, { method: 'DELETE' })
+    const body = await response.json()
+
+    if (!response.ok) {
+      alert(body.error ?? 'Could not delete this application.')
+
+      return
+    }
+
+    router.refresh()
+  }
+
+  const bulkCancel = async () => {
+    if (!confirm(`Cancel the allotment for ${selectedIds.size} selected application(s)?`)) return
+
+    setBulkBusy(true)
+    setBulkError(null)
+
+    try {
+      await Promise.all(
+        Array.from(selectedIds).map(id =>
+          fetch(`/api/admin/applications/${id}/cancel-allotment`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ reason: 'Bulk cancelled from External Category Applications page' })
+          })
+        )
+      )
+
+      setSelectedIds(new Set())
+      router.refresh()
+    } catch {
+      setBulkError('Could not reach the server for one or more cancellations.')
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
+  const bulkDelete = async () => {
+    if (!confirm(`Delete ${selectedIds.size} selected application(s) permanently? This cannot be undone.`)) return
+
+    setBulkBusy(true)
+    setBulkError(null)
+
+    try {
+      const results = await Promise.all(
+        Array.from(selectedIds).map(async id => {
+          const response = await fetch(`/api/admin/external-applications/${id}`, { method: 'DELETE' })
+
+          return response.ok
+        })
+      )
+
+      if (results.some(ok => !ok)) {
+        setBulkError('Some applications could not be deleted (likely already paid — use Cancel for those instead).')
+      }
+
+      setSelectedIds(new Set())
+      router.refresh()
+    } catch {
+      setBulkError('Could not reach the server for one or more deletions.')
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <CardContent className='p-0'>
+        <div className='flex flex-wrap items-center gap-2 p-4 border-b'>
+          <Button type='button' size='sm' onClick={() => setAddOpen(true)}>
+            <PlusIcon className='size-4' />
+            Add
+          </Button>
+
+          {selectedIds.size > 0 && (
+            <>
+              <Button type='button' size='sm' variant='outline' disabled={bulkBusy} onClick={bulkCancel}>
+                {bulkBusy && <Loader2Icon className='size-4 animate-spin' />}
+                Cancel Selected ({selectedIds.size})
+              </Button>
+              <Button type='button' size='sm' variant='destructive' disabled={bulkBusy} onClick={bulkDelete}>
+                {bulkBusy && <Loader2Icon className='size-4 animate-spin' />}
+                Delete Selected ({selectedIds.size})
+              </Button>
+            </>
+          )}
+        </div>
+
+        {bulkError && (
+          <Alert variant='destructive' className='m-4 mt-0'>
+            <AlertDescription>{bulkError}</AlertDescription>
+          </Alert>
+        )}
+
+        {rows.length === 0 ? (
+          <div className='py-12 text-center'>
+            <Building2Icon className='mx-auto size-10 text-muted-foreground/50 mb-2' />
+            <p className='text-sm font-semibold text-muted-foreground'>No applications found.</p>
+          </div>
+        ) : (
+          <div className='overflow-x-auto'>
+            <table className='w-full text-left text-sm'>
+              <thead className='border-b bg-muted/20 text-xs font-bold text-muted-foreground uppercase'>
+                <tr>
+                  <th className='w-10 py-3 px-4'>
+                    <Checkbox
+                      checked={selectedIds.size > 0 && selectedIds.size === rows.length}
+                      onCheckedChange={checked => toggleAll(Boolean(checked))}
+                    />
+                  </th>
+                  <th className='py-3 px-4'>Application No.</th>
+                  <th className='py-3 px-4'>Applicant</th>
+                  <th className='py-3 px-4'>Contact</th>
+                  <th className='py-3 px-4'>Category</th>
+                  <th className='py-3 px-4'>Stall</th>
+                  <th className='py-3 px-4'>Status</th>
+                  <th className='py-3 px-4'>Payment</th>
+                  <th className='py-3 px-4'>Created</th>
+                  <th className='py-3 px-4 text-right'>Actions</th>
+                </tr>
+              </thead>
+              <tbody className='divide-y'>
+                {rows.map(row => {
+                  const statusCfg = getApplicationStatusConfig(row.status)
+                  const amountRupees = row.payment_amount_paise !== null ? (row.payment_amount_paise / 100).toLocaleString('en-IN') : null
+
+                  return (
+                    <tr key={row.id} className='hover:bg-muted/30 transition'>
+                      <td className='py-3.5 px-4'>
+                        <Checkbox checked={selectedIds.has(row.id)} onCheckedChange={checked => toggleOne(row.id, Boolean(checked))} />
+                      </td>
+                      <td className='py-3.5 px-4 font-mono text-xs font-semibold'>
+                        <Link href={`/admin/applications/${row.encoded_id}`} className='hover:underline'>
+                          {row.application_number}
+                        </Link>
+                      </td>
+                      <td className='py-3.5 px-4 font-semibold text-[#0c2847]'>{row.representative_name}</td>
+                      <td className='py-3.5 px-4 text-xs space-y-0.5'>
+                        <p className='font-mono font-medium text-slate-800'>{row.mobile_number}</p>
+                        <p className='text-muted-foreground truncate max-w-[180px]'>{row.email}</p>
+                      </td>
+                      <td className='py-3.5 px-4 text-sm'>{row.category_name}</td>
+                      <td className='py-3.5 px-4 font-mono text-xs'>{row.stall_number ?? '—'}</td>
+                      <td className='py-3.5 px-4'>
+                        <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${statusCfg.color}`}>
+                          {statusCfg.label}
+                        </span>
+                      </td>
+                      <td className='py-3.5 px-4 text-xs'>
+                        {amountRupees !== null ? `₹${amountRupees}` : '—'}
+                        {row.payment_status && <span className='block text-muted-foreground'>{row.payment_status}</span>}
+                      </td>
+                      <td className='py-3.5 px-4 text-xs text-muted-foreground'>{new Date(row.created_at).toLocaleDateString('en-IN')}</td>
+                      <td className='py-3.5 px-4'>
+                        <div className='flex items-center justify-end gap-1'>
+                          <Button type='button' size='icon' variant='ghost' title='Edit' onClick={() => openEdit(row)}>
+                            <PencilIcon className='size-4' />
+                          </Button>
+                          <Button type='button' size='icon' variant='ghost' title='Cancel allotment' onClick={() => cancelOne(row)}>
+                            <XCircleIcon className='size-4 text-amber-600' />
+                          </Button>
+                          <Button type='button' size='icon' variant='ghost' title='Delete' onClick={() => deleteOne(row)}>
+                            <Trash2Icon className='size-4 text-destructive' />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </CardContent>
+
+      <Dialog open={addOpen} onOpenChange={open => !addSubmitting && setAddOpen(open)}>
+        <DialogContent className='sm:max-w-md'>
+          <DialogHeader>
+            <DialogTitle>Add Application</DialogTitle>
+            <DialogDescription>
+              Creates a new application for an external-apply category and starts payment collection — same as a 1-row Declare
+              Result upload.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className='grid gap-3'>
+            <Field>
+              <FieldLabel>Category</FieldLabel>
+              <Select value={addForm.categoryId} onValueChange={value => setAddForm(prev => ({ ...prev, categoryId: value ?? prev.categoryId }))}>
+                <SelectTrigger>
+                  <SelectValue placeholder='Select category' />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.map(c => (
+                    <SelectItem key={c.id} value={String(c.id)}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+
+            <Field>
+              <FieldLabel>Representative Name</FieldLabel>
+              <Input
+                value={addForm.representativeName}
+                onChange={e => setAddForm(prev => ({ ...prev, representativeName: e.target.value }))}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel>Mobile Number</FieldLabel>
+              <Input value={addForm.mobileNumber} onChange={e => setAddForm(prev => ({ ...prev, mobileNumber: e.target.value }))} />
+            </Field>
+
+            <Field>
+              <FieldLabel>Email</FieldLabel>
+              <Input value={addForm.email} onChange={e => setAddForm(prev => ({ ...prev, email: e.target.value }))} />
+            </Field>
+
+            <Field>
+              <FieldLabel>Payment Amount (optional)</FieldLabel>
+              <Input
+                type='number'
+                placeholder='Leave blank for ₹15,000'
+                value={addForm.paymentAmountRupees}
+                onChange={e => setAddForm(prev => ({ ...prev, paymentAmountRupees: e.target.value }))}
+              />
+            </Field>
+
+            {addError && (
+              <Alert variant='destructive'>
+                <AlertDescription>{addError}</AlertDescription>
+              </Alert>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button type='button' variant='outline' onClick={() => setAddOpen(false)} disabled={addSubmitting}>
+              Cancel
+            </Button>
+            <Button type='button' onClick={handleAdd} disabled={addSubmitting}>
+              {addSubmitting && <Loader2Icon className='size-4 animate-spin' />}
+              Create
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={editingRow !== null} onOpenChange={open => !editSubmitting && !open && setEditingRow(null)}>
+        <DialogContent className='sm:max-w-md'>
+          <DialogHeader>
+            <DialogTitle>Edit Application</DialogTitle>
+            <DialogDescription>Updates the applicant&apos;s own detail — not the payment amount already set.</DialogDescription>
+          </DialogHeader>
+
+          <div className='grid gap-3'>
+            <Field>
+              <FieldLabel>Representative Name</FieldLabel>
+              <Input
+                value={editForm.representativeName}
+                onChange={e => setEditForm(prev => ({ ...prev, representativeName: e.target.value }))}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel>Mobile Number</FieldLabel>
+              <Input value={editForm.mobileNumber} onChange={e => setEditForm(prev => ({ ...prev, mobileNumber: e.target.value }))} />
+            </Field>
+
+            <Field>
+              <FieldLabel>Email</FieldLabel>
+              <Input value={editForm.email} onChange={e => setEditForm(prev => ({ ...prev, email: e.target.value }))} />
+            </Field>
+
+            {editError && (
+              <Alert variant='destructive'>
+                <AlertDescription>{editError}</AlertDescription>
+              </Alert>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button type='button' variant='outline' onClick={() => setEditingRow(null)} disabled={editSubmitting}>
+              Cancel
+            </Button>
+            <Button type='button' onClick={handleEdit} disabled={editSubmitting}>
+              {editSubmitting && <Loader2Icon className='size-4 animate-spin' />}
+              Save
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
+export default ExternalApplicationsTableClient

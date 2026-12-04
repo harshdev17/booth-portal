@@ -1,18 +1,16 @@
 import type { Metadata } from 'next'
 
-import Link from 'next/link'
-
-import { Building2Icon, DownloadIcon } from 'lucide-react'
+import { DownloadIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import TablePagination from '@/components/shared/TablePagination'
-import { getApplicationStatusConfig } from '@/lib/applications/status-config'
 import { query } from '@/lib/db/client'
 import { parsePageSize, resolveLimit } from '@/lib/pagination'
 import { requirePermission } from '@/lib/rbac/authorize'
 import { encodeId } from '@/lib/security/opaque-id'
 import ExternalApplicationsFilterBar from '@/views/admin/external-applications/ExternalApplicationsFilterBar'
+import ExternalApplicationsTableClient from '@/views/admin/external-applications/ExternalApplicationsTableClient'
 
 const DEFAULT_PAGE_SIZE = 25
 
@@ -20,8 +18,9 @@ export const metadata: Metadata = {
   title: 'External Category Applications — IGM Admin Portal'
 }
 
-type ExternalApplicationRow = {
+export type ExternalApplicationRow = {
   id: number
+  encoded_id: string
   application_number: string
   representative_name: string
   mobile_number: string
@@ -80,8 +79,8 @@ const ExternalApplicationsPage = async ({
 
   const whereClause = `WHERE ${conditions.join(' AND ')}`
 
-  const [rows, countRows, categories] = await Promise.all([
-    query<ExternalApplicationRow[]>(
+  const [rawRows, countRows, categories] = await Promise.all([
+    query<Omit<ExternalApplicationRow, 'encoded_id'>[]>(
       `SELECT a.id, a.application_number, a.representative_name, a.mobile_number, a.email,
               a.category_id, c.name AS category_name,
               COALESCE(su.stall_number, da_su.stall_number) AS stall_number,
@@ -117,6 +116,8 @@ const ExternalApplicationsPage = async ({
       `SELECT id, name FROM categories WHERE external_apply_url IS NOT NULL ORDER BY display_order, name`
     )
   ])
+
+  const rows: ExternalApplicationRow[] = rawRows.map(r => ({ ...r, encoded_id: encodeId(r.id) }))
 
   const total = countRows[0]?.total ?? 0
   const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(total / pageSize))
@@ -170,66 +171,7 @@ const ExternalApplicationsPage = async ({
           <CardTitle className='text-base font-bold text-[#0c2847]'>Applications</CardTitle>
           <CardDescription className='text-xs'>{total} application(s)</CardDescription>
         </CardHeader>
-        <CardContent className='p-0'>
-          {rows.length === 0 ? (
-            <div className='py-12 text-center'>
-              <Building2Icon className='mx-auto size-10 text-muted-foreground/50 mb-2' />
-              <p className='text-sm font-semibold text-muted-foreground'>No applications found.</p>
-            </div>
-          ) : (
-            <div className='overflow-x-auto'>
-              <table className='w-full text-left text-sm'>
-                <thead className='border-b bg-muted/20 text-xs font-bold text-muted-foreground uppercase'>
-                  <tr>
-                    <th className='py-3 px-4'>Application No.</th>
-                    <th className='py-3 px-4'>Applicant</th>
-                    <th className='py-3 px-4'>Contact</th>
-                    <th className='py-3 px-4'>Category</th>
-                    <th className='py-3 px-4'>Stall</th>
-                    <th className='py-3 px-4'>Status</th>
-                    <th className='py-3 px-4'>Payment</th>
-                    <th className='py-3 px-4'>Created</th>
-                  </tr>
-                </thead>
-                <tbody className='divide-y'>
-                  {rows.map(row => {
-                    const statusCfg = getApplicationStatusConfig(row.status)
-                    const amountRupees = row.payment_amount_paise !== null ? (row.payment_amount_paise / 100).toLocaleString('en-IN') : null
-
-                    return (
-                      <tr key={row.id} className='hover:bg-muted/30 transition'>
-                        <td className='py-3.5 px-4 font-mono text-xs font-semibold'>
-                          <Link href={`/admin/applications/${encodeId(row.id)}`} className='hover:underline'>
-                            {row.application_number}
-                          </Link>
-                        </td>
-                        <td className='py-3.5 px-4 font-semibold text-[#0c2847]'>{row.representative_name}</td>
-                        <td className='py-3.5 px-4 text-xs space-y-0.5'>
-                          <p className='font-mono font-medium text-slate-800'>{row.mobile_number}</p>
-                          <p className='text-muted-foreground truncate max-w-[180px]'>{row.email}</p>
-                        </td>
-                        <td className='py-3.5 px-4 text-sm'>{row.category_name}</td>
-                        <td className='py-3.5 px-4 font-mono text-xs'>{row.stall_number ?? '—'}</td>
-                        <td className='py-3.5 px-4'>
-                          <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${statusCfg.color}`}>
-                            {statusCfg.label}
-                          </span>
-                        </td>
-                        <td className='py-3.5 px-4 text-xs'>
-                          {amountRupees !== null ? `₹${amountRupees}` : '—'}
-                          {row.payment_status && <span className='block text-muted-foreground'>{row.payment_status}</span>}
-                        </td>
-                        <td className='py-3.5 px-4 text-xs text-muted-foreground'>
-                          {new Date(row.created_at).toLocaleDateString('en-IN')}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
+        <ExternalApplicationsTableClient rows={rows} categories={categories} />
         <TablePagination
           page={page}
           totalPages={totalPages}
