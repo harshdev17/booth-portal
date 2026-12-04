@@ -34,6 +34,11 @@ export type ReleasableApplicationRow = {
   payment_status: string | null
 }
 
+export type ReleasedApplicationRow = ReleasableApplicationRow & {
+  allotment_letter_released_at: string
+  allotment_letter_public_token: string | null
+}
+
 /**
  * Every application eligible for a FIRST-TIME allotment letter release —
  * has a real allotted stall (draw or direct) and hasn't been released yet.
@@ -104,6 +109,122 @@ export async function listReleasableApplications(
      ORDER BY a.id ASC`,
     params
   )
+}
+
+/**
+ * Every application whose allotment letter has ALREADY been released —
+ * the "Already Released" tab on the Release Allotment Letters page, per
+ * explicit request (2026-12-04): "jinka bheja hai new tab ... resend ka
+ * button laga de, same features ke sath". Same category/selection shape as
+ * listReleasableApplications so the UI can reuse the same table/filter
+ * pattern for both tabs.
+ */
+export async function listReleasedApplications(categoryId: number | null, onlyIds?: number[]): Promise<ReleasedApplicationRow[]> {
+  const params: Array<number> = []
+  const categoryClause = categoryId !== null ? 'AND a.category_id = ?' : ''
+
+  if (categoryId !== null) params.push(categoryId)
+
+  const idsClause = onlyIds && onlyIds.length > 0 ? `AND a.id IN (${onlyIds.map(() => '?').join(', ')})` : ''
+
+  if (onlyIds && onlyIds.length > 0) params.push(...onlyIds)
+
+  return query<ReleasedApplicationRow[]>(
+    `SELECT a.id, a.application_number, a.representative_name, a.mobile_number, a.email,
+            COALESCE(su.stall_number, da_su.stall_number) AS stall_number,
+            a.category_id, c.name AS category_name,
+            COALESCE(p.amount_paise, da.payment_amount_paise) AS payment_amount_paise,
+            COALESCE(p.status, da.payment_status) AS payment_status,
+            a.allotment_letter_released_at, a.allotment_letter_public_token
+     FROM applications a
+     JOIN categories c ON c.id = a.category_id
+     LEFT JOIN shop_units su ON su.allotted_to_application_id = a.id
+     LEFT JOIN direct_allotments da ON da.application_id = a.id AND da.status = 'active'
+     LEFT JOIN shop_units da_su ON da_su.id = da.shop_unit_id
+     LEFT JOIN (
+       SELECT p1.application_id, p1.status, p1.amount_paise
+       FROM payments p1
+       JOIN (
+         SELECT application_id, MAX(id) AS max_id
+         FROM payments
+         WHERE purpose IN ('pay_now', 'auction_final')
+         GROUP BY application_id
+       ) p_max ON p_max.max_id = p1.id
+     ) p ON p.application_id = a.id
+     WHERE a.allotment_letter_released_at IS NOT NULL
+       ${categoryClause}
+       ${idsClause}
+     ORDER BY a.allotment_letter_released_at DESC`,
+    params
+  )
+}
+
+/**
+ * Re-sends the allotment letter notification (WhatsApp/email, same
+ * category/template as the original release) for applications that were
+ * already released — never touches allotment_letter_released_at or
+ * generates a new public token, so the existing download link in the
+ * applicant's earlier message keeps working exactly as it did before.
+ * Audit-logged as its own action, distinct from the original release.
+ */
+export async function resendAllotmentLetterNotifications(
+  categoryId: number | null,
+  actorUserId: number,
+  actorRoleKey: string,
+  applicationIds?: number[]
+): Promise<{ resentCount: number }> {
+  const applications = await listReleasedApplications(categoryId, applicationIds)
+
+  if (applications.length === 0) {
+    return { resentCount: 0 }
+  }
+
+  await logAudit({
+    actorUserId,
+    actorRoleKey,
+    action: 'application.allotment_letter_resent',
+    module: 'applications',
+    entityType: 'application',
+    entityId: 'bulk',
+    newValue: {
+      categoryId,
+      resentCount: applications.length,
+      applicationNumbers: applications.map(a => a.application_number)
+    }
+  })
+
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || '').replace(/\/+$/, '')
+  const queue = [...applications]
+
+  const worker = async () => {
+    for (let app = queue.shift(); app; app = queue.shift()) {
+      const destination = app.mobile_number.startsWith('+') ? app.mobile_number : `+91${app.mobile_number}`
+      const letterLink = baseUrl ? `${baseUrl}/allotment-letter?appNo=${encodeURIComponent(app.application_number)}` : ''
+
+      const publicPdfUrl =
+        baseUrl && app.allotment_letter_public_token
+          ? `${baseUrl}/api/public/allotment-letter/${app.allotment_letter_public_token}/pdf`
+          : null
+
+      await sendNotification({
+        category: 'allotment_letter_released',
+        destination,
+        userName: app.representative_name,
+        templateParams: [app.representative_name, app.application_number, app.stall_number, letterLink],
+        applicationId: app.id,
+        email: app.email,
+        ...(publicPdfUrl
+          ? { media: { url: publicPdfUrl, filename: `Allotment-${app.application_number}.pdf` } }
+          : {})
+      }).catch(error => {
+        logServerError('allotment.resend-allotment-letters.notify', error, { applicationId: app.id })
+      })
+    }
+  }
+
+  await Promise.all(Array.from({ length: 5 }, worker))
+
+  return { resentCount: applications.length }
 }
 
 /**
