@@ -73,6 +73,12 @@ export const navItems: NavItem[] = [
         label: 'All Applications',
         href: '/admin/applications',
         permission: 'application:view'
+      },
+      {
+        icon: 'Building2',
+        label: 'External Category Applications',
+        href: '/admin/external-applications',
+        permission: 'application:view'
       }
     ]
   },
