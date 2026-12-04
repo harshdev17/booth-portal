@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto'
 
 import { aadhaarLast4, encryptAadhaar, hashAadhaar } from '@/lib/applications/aadhaar-crypto'
 import { resolveAllotmentAmountPaise } from '@/lib/applications/category-amount'
-import { hasActiveDuplicateApplication } from '@/lib/applications/validate-submission'
 import { logAudit } from '@/lib/audit/log'
 import { query, withTransaction } from '@/lib/db/client'
 import { buildCsv, parseCsvLine } from '@/lib/inventory/shop-units-csv'
@@ -487,11 +486,10 @@ async function previewExternalResultSheet(rows: ResultSheetRow[], categoryId: nu
       issues.push(`Application Number "${row.applicationNumber}" is already in use — pick a different number.`)
     }
 
-    const isDuplicate = await hasActiveDuplicateApplication(applicant.mobileNumber, hashAadhaar(applicant.aadhaarNumber))
-
-    if (isDuplicate) {
-      issues.push(`An active application already exists for this Aadhaar/mobile number — this applicant may already be in our system.`)
-    }
+    // No active-duplicate-applicant check for this upload (per explicit
+    // request, 2026-12-04) — the same mobile/Aadhaar may legitimately need
+    // more than one Mela Ground entry (e.g. a second stall, a correction),
+    // unlike the public apply flow this check exists for elsewhere.
 
     const stall = stallByNumber.get(row.stallNumber.trim().toLowerCase())
     let isNewStall = false
