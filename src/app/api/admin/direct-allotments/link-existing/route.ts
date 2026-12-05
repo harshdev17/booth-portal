@@ -89,8 +89,8 @@ export async function POST(request: Request) {
       const app = apps[0]
 
       if (!app) throw new Error('Application not found.')
-      if (app.status !== 'approved') {
-        throw new Error(`This application is "${app.status}" — only an Approved application can be allotted a stall here.`)
+      if (app.status !== 'approved' && app.status !== 'auction_fee_paid') {
+        throw new Error(`This application is "${app.status}" — only an Approved or Auction Fee Paid application can be allotted a stall here.`)
       }
 
       const units = await tx<Array<{ id: number; stall_number: string; category_id: number }>>(

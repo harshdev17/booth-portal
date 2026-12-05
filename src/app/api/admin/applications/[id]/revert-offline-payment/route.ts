@@ -28,10 +28,10 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
         throw new Error(`Application is currently "${app.status}" — only allotted applications can be reverted.`)
       }
 
-      const payments = await tx<Array<{ id: number; razorpay_payment_id: string | null; amount_paise: number }>>(
-        `SELECT id, razorpay_payment_id, amount_paise
+      const payments = await tx<Array<{ id: number; razorpay_order_id: string | null; amount_paise: number }>>(
+        `SELECT id, razorpay_order_id, amount_paise
          FROM payments
-         WHERE application_id = ? AND purpose = 'pay_now' AND status = 'captured' AND razorpay_payment_id LIKE 'OFFLINE-%'
+         WHERE application_id = ? AND purpose = 'pay_now' AND status = 'success' AND razorpay_order_id LIKE 'OFFLINE-%'
          LIMIT 1
          FOR UPDATE`,
         [applicationId]
@@ -41,14 +41,14 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
         throw new Error('No offline/cash payment found for this application. Online Razorpay payments cannot be reverted here.')
       }
 
-      await tx(`UPDATE payments SET status = 'failed', paid_at = NULL WHERE id = ?`, [offlinePayment.id])
+      await tx(`UPDATE payments SET status = 'failed' WHERE id = ?`, [offlinePayment.id])
       await tx(`UPDATE applications SET status = 'payment_required' WHERE id = ? AND status = 'allotted'`, [applicationId])
       await tx(`UPDATE shop_units SET status = 'reserved' WHERE allotted_to_application_id = ?`, [applicationId])
       await tx(`UPDATE direct_allotments SET payment_status = 'pending' WHERE application_id = ?`, [applicationId])
 
       return {
         applicationNumber: app.application_number,
-        revertedPaymentRef: offlinePayment.razorpay_payment_id,
+        revertedPaymentRef: offlinePayment.razorpay_order_id,
         amountPaise: offlinePayment.amount_paise
       }
     })

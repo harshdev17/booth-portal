@@ -104,6 +104,7 @@ export default function ApplicationAllotmentPaymentTab({
     expectedAmountPaise ? String(Math.round(expectedAmountPaise / 100)) : '0'
   )
   const [referenceNumber, setReferenceNumber] = useState('')
+  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [paymentRemarks, setPaymentRemarks] = useState('')
   const [letterReleased, setLetterReleased] = useState(Boolean(allotmentLetterReleasedAt))
   const [message, setMessage] = useState<string | null>(null)
@@ -121,6 +122,7 @@ export default function ApplicationAllotmentPaymentTab({
         body: JSON.stringify({
           paymentMethod,
           amountRupees: Number(paidAmountRupees || 0),
+          paymentDate,
           referenceNumber: referenceNumber.trim(),
           remarks: paymentRemarks.trim()
         })
@@ -839,6 +841,16 @@ export default function ApplicationAllotmentPaymentTab({
             </div>
 
             <div className='grid gap-1.5'>
+              <Label htmlFor='tab-offline-date'>Payment Date</Label>
+              <Input
+                id='tab-offline-date'
+                type='date'
+                value={paymentDate}
+                onChange={e => setPaymentDate(e.target.value)}
+              />
+            </div>
+
+            <div className='grid gap-1.5'>
               <Label htmlFor='tab-offline-ref'>Reference / Receipt No. (optional)</Label>
               <Input
                 id='tab-offline-ref'
@@ -858,6 +870,12 @@ export default function ApplicationAllotmentPaymentTab({
                 placeholder='e.g. Received cash at counter'
               />
             </div>
+
+            {error && (
+              <p className='rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700'>
+                {error}
+              </p>
+            )}
           </div>
 
           <DialogFooter>
@@ -871,7 +889,7 @@ export default function ApplicationAllotmentPaymentTab({
               className='bg-emerald-600 hover:bg-emerald-700 text-white'
             >
               {markingPaid && <Loader2Icon className='mr-2 size-4 animate-spin' />}
-              Confirm &amp; Mark as Paid
+              {markingPaid ? 'Processing...' : 'Confirm & Mark as Paid'}
             </Button>
           </DialogFooter>
         </DialogContent>

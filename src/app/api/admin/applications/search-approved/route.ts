@@ -41,7 +41,7 @@ export async function GET(request: Request) {
             a.category_id, c.name AS category_name
      FROM applications a
      JOIN categories c ON c.id = a.category_id
-     WHERE a.status = 'approved'
+     WHERE a.status IN ('approved', 'auction_fee_paid')
        AND (a.application_number LIKE ? OR a.mobile_number LIKE ? OR a.representative_name LIKE ?)
      ORDER BY a.created_at DESC
      LIMIT 20`,

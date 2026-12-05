@@ -3565,8 +3565,7 @@ const InventoryTable = ({
                 stalls already marked "Reserved for Direct Allotment" (that
                 status exists specifically so this section stays reachable
                 for them, per explicit request). */}
-            {(editingRow?.status === 'available' || editingRow?.status === 'reserved_for_direct_allotment') &&
-              !editingRow?.isDirectAllotment && (
+            {(editingRow?.status === 'available' || editingRow?.status === 'reserved_for_direct_allotment') && (
               <div className='rounded-lg border p-3.5 bg-slate-50/80 dark:bg-slate-900/40 space-y-3'>
                 <div className='flex items-center justify-between gap-3'>
                   <div className='space-y-0.5'>

@@ -20,6 +20,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const amountRupees = Math.max(0, Math.round(Number(body?.amountRupees ?? 0)))
   const referenceNumber = typeof body?.referenceNumber === 'string' ? body.referenceNumber.trim() : ''
   const remarks = typeof body?.remarks === 'string' ? body.remarks.trim() : ''
+  const rawPaymentDate = typeof body?.paymentDate === 'string' ? body.paymentDate.trim() : ''
+  const paidAtValue = /^\d{4}-\d{2}-\d{2}$/.test(rawPaymentDate) ? `${rawPaymentDate} 12:00:00` : null
 
   const amountPaise = amountRupees * 100
   const methodSlug = paymentMethod.toUpperCase().replace(/[^A-Z0-9]/g, '') || 'CASH'
@@ -51,13 +53,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       }
 
       await tx(
-        `INSERT INTO payments (application_id, purpose, amount_paise, status, razorpay_payment_id, paid_at)
-         VALUES (?, 'pay_now', ?, 'captured', ?, NOW())
+        `INSERT INTO payments (application_id, purpose, amount_paise, status, razorpay_order_id)
+         VALUES (?, 'pay_now', ?, 'success', ?)
          ON DUPLICATE KEY UPDATE
            amount_paise = VALUES(amount_paise),
-           status = 'captured',
-           razorpay_payment_id = VALUES(razorpay_payment_id),
-           paid_at = NOW()`,
+           status = 'success',
+           razorpay_order_id = VALUES(razorpay_order_id)`,
         [applicationId, amountPaise, offlinePaymentRef]
       )
 
