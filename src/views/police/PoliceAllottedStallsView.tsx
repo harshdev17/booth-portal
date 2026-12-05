@@ -6,7 +6,10 @@ import {
   EyeIcon,
   PhoneIcon,
   MapPinIcon,
-  BuildingIcon
+  BuildingIcon,
+  ArrowUpDownIcon,
+  ArrowUpIcon,
+  ArrowDownIcon
 } from 'lucide-react'
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,6 +18,7 @@ import KpiCard from '@/components/shared/KpiCard'
 import TablePagination from '@/components/shared/TablePagination'
 import { encodeId } from '@/lib/security/opaque-id'
 import PoliceFilterBar from '@/views/police/PoliceFilterBar'
+import PoliceExportButton from '@/views/police/PoliceExportButton'
 
 export type PoliceAllottedItem = {
   id: number
@@ -31,6 +35,7 @@ export type PoliceAllottedItem = {
   mobile_number: string
   alternate_mobile?: string | null
   aadhaar_last4: string
+  aadhaar_number?: string
   status: string
   category_name: string
   category_slug: string
@@ -53,6 +58,9 @@ type Props = {
   pageSize: number | 'all'
   buildPageUrl: (targetPage: number) => string
   buildPageSizeUrl: (targetSize: number | 'all') => string
+  sort?: string
+  dir?: 'asc' | 'desc'
+  buildSortUrl?: (col: string) => string
   viewMode?: 'police' | 'admin'
 }
 
@@ -66,9 +74,31 @@ export default function PoliceAllottedStallsView({
   pageSize,
   buildPageUrl,
   buildPageSizeUrl,
+  sort,
+  dir,
+  buildSortUrl,
   viewMode = 'admin'
 }: Props) {
   const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(total / pageSize))
+
+  const renderSortHeader = (label: string, col: string) => {
+    if (!buildSortUrl) return label
+    const isActive = sort === col
+    return (
+      <Link href={buildSortUrl(col)} className='inline-flex items-center gap-1 hover:text-[#0c2847] transition-colors'>
+        <span>{label}</span>
+        {isActive ? (
+          dir === 'desc' ? (
+            <ArrowDownIcon className='size-3.5 text-[#0c2847]' />
+          ) : (
+            <ArrowUpIcon className='size-3.5 text-[#0c2847]' />
+          )
+        ) : (
+          <ArrowUpDownIcon className='size-3 opacity-45' />
+        )}
+      </Link>
+    )
+  }
 
   return (
     <div className='flex min-w-0 max-w-full flex-col gap-6'>
@@ -80,6 +110,7 @@ export default function PoliceAllottedStallsView({
             Official on-ground directory of all allotted stalls (Commercial, Custom / Direct Allotment &amp; General Categories) with candidate identity, address, police station, and verification details.
           </p>
         </div>
+        <PoliceExportButton />
       </div>
 
       {/* KPI Cards matching Admin Theme */}
@@ -137,13 +168,13 @@ export default function PoliceAllottedStallsView({
               <table className='w-full table-auto border-separate border-spacing-0 text-left text-sm'>
                 <thead className='border-b bg-muted/40 text-xs font-bold text-muted-foreground uppercase'>
                   <tr>
-                    <th className='py-3 px-4 whitespace-nowrap border-b border-slate-200'>Booth / Stall</th>
-                    <th className='py-3 px-4 whitespace-nowrap border-b border-slate-200'>App Number</th>
-                    <th className='py-3 px-4 whitespace-nowrap border-b border-slate-200'>Allottee / Representative</th>
-                    <th className='py-3 px-4 whitespace-nowrap border-b border-slate-200'>Category</th>
-                    <th className='py-3 px-4 whitespace-nowrap border-b border-slate-200'>Address &amp; Police Station</th>
+                    <th className='py-3 px-4 whitespace-nowrap border-b border-slate-200'>{renderSortHeader('Booth / Stall', 'stall')}</th>
+                    <th className='py-3 px-4 whitespace-nowrap border-b border-slate-200'>{renderSortHeader('App Number', 'app_number')}</th>
+                    <th className='py-3 px-4 whitespace-nowrap border-b border-slate-200'>{renderSortHeader('Allottee / Representative', 'applicant')}</th>
+                    <th className='py-3 px-4 whitespace-nowrap border-b border-slate-200'>{renderSortHeader('Category', 'category')}</th>
+                    <th className='py-3 px-4 whitespace-nowrap border-b border-slate-200'>{renderSortHeader('Address & Police Station', 'police_station')}</th>
                     <th className='py-3 px-4 whitespace-nowrap border-b border-slate-200'>Contact</th>
-                    <th className='py-3 px-4 whitespace-nowrap border-b border-slate-200'>Status</th>
+                    <th className='py-3 px-4 whitespace-nowrap border-b border-slate-200'>{renderSortHeader('Status', 'status')}</th>
                     <th className='py-3 px-4 text-right whitespace-nowrap border-b border-slate-200'>Action</th>
                   </tr>
                 </thead>
@@ -215,7 +246,9 @@ export default function PoliceAllottedStallsView({
                           {item.alternate_mobile && (
                             <p className='text-[11px] text-muted-foreground'>Alt: +91 {item.alternate_mobile}</p>
                           )}
-                          <p className='text-[11px] font-mono text-slate-500 mt-0.5'>Aadhaar: •••• {item.aadhaar_last4}</p>
+                          <p className='text-[11px] font-mono text-slate-500 mt-0.5'>
+                            Aadhaar: {item.aadhaar_number || (item.aadhaar_last4 !== '—' ? `•••• ${item.aadhaar_last4}` : '—')}
+                          </p>
                         </td>
 
                         {/* Identity Status */}
@@ -232,7 +265,7 @@ export default function PoliceAllottedStallsView({
                               href={viewMode === 'admin' ? `/admin/applications/${encodedId}` : `/police/applications/${encodedId}`}
                               className='inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0c2847] hover:bg-slate-50 transition shadow-2xs'
                             >
-                              <EyeIcon className='size-3.5 text-blue-700' /> Full Dossier
+                              <EyeIcon className='size-3.5 text-blue-700' /> View
                             </Link>
                           ) : (
                             <span className='text-xs font-medium text-muted-foreground'>Direct Stall</span>

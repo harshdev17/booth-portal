@@ -281,10 +281,11 @@ export default async function InventoryAdminPage() {
          WHERE entity_type = 'shop_unit' AND action = 'allotment.cancelled'
          GROUP BY entity_id
        ) latest_cancel_audit ON latest_cancel_audit.entity_id = CAST(su.id AS CHAR)
+       WHERE c.external_apply_url IS NULL
        ORDER BY su.stall_number ASC`
     ),
     query<Array<{ name: string; status: string }>>(
-      `SELECT name, status FROM categories WHERE status != 'archived' ORDER BY display_order ASC`
+      `SELECT name, status FROM categories WHERE status != 'archived' AND external_apply_url IS NULL ORDER BY display_order ASC`
     ),
     canViewLogs
       ? query<InventoryLogRow[]>(

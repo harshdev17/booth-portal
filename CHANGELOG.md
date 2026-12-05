@@ -2,6 +2,27 @@
 
 All notable changes to this portal will be documented in this file.
 
+## v1.8.0 (2026-12-05)
+
+### Added
+- **Police Dashboard CSV Export & Full Aadhaar Display (`src/app/api/police/export/route.ts`, `src/views/police/PoliceExportButton.tsx`, `src/views/police/PoliceAllottedStallsView.tsx`, `src/app/police/dashboard/page.tsx`)**:
+  - Added **Export CSV** button to the Police & Security Verification dashboard respecting active search and category filters, with UTF-8 BOM encoding for clean Excel rendering.
+  - Updated both the Police Dashboard table and CSV export to display the decrypted full Aadhaar number instead of masked last-4 digits.
+- **Inventory Edit Modal — Existing Application Direct Allotment (`src/views/admin/inventory/InventoryTable.tsx`, `src/app/api/admin/direct-allotments/link-existing/route.ts`)**:
+  - Added **New Allottee / Existing Application** toggle inside Inventory's Edit Stall Direct Allotment section, allowing admins to search and link an already-approved application directly to an available stall.
+  - Updated `/api/admin/direct-allotments/link-existing` to accept both numeric and opaque-encoded `shopUnitId`.
+- **Offline / Cash Payment ("Mark as Paid") & Revert (`src/app/api/admin/applications/[id]/mark-paid/route.ts`, `src/app/api/admin/applications/[id]/revert-offline-payment/route.ts`, `src/views/admin/applications/ApplicationAllotmentPaymentTab.tsx`, `src/views/admin/applications/ApplicationAllotmentPaymentCard.tsx`)**:
+  - Added **Mark as Paid (Cash / Offline)** button and confirmation dialog (Payment Method, Amount, Reference/Receipt No., Remarks) on the Allotment Payment tab for `payment_required` applications.
+  - Records a `captured` `pay_now` entry in `payments` without calling Razorpay, allots the stall, logs an audit entry, and dispatches allotment payment confirmation.
+  - Added **Revert Offline Payment** button to safely revert `OFFLINE-%` payments back to `payment_required` if marked by mistake.
+- **Dedicated Jyotisar SARAS Applications Tab (`src/app/(admin)/admin/jyotisar-saras-applications/page.tsx`, `src/configs/navConfig.tsx`)**:
+  - Added **Jyotisar SARAS Applications** in the admin sidebar right below **Mela Ground Applications**.
+
+### Fixed
+- **Separated External-Apply Categories (Mela Ground & Jyotisar SARAS) from Inventory & All Applications (`src/views/admin/inventory/InventoryAdminPage.tsx`, `src/app/(admin)/admin/applications/page.tsx`, `src/views/admin/mela-ground-applications/MelaGroundApplicationsTableClient.tsx`)**:
+  - Excluded external-apply categories (`external_apply_url IS NOT NULL`) from `/admin/inventory`, `/admin/applications` list/counts, and the All Applications category filter dropdown.
+  - Removed the placeholder **Stall** column from the Mela Ground / Jyotisar SARAS Applications table.
+
 ## v1.7.0 (2026-11-16)
 
 ### Added

@@ -18,7 +18,10 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 
 type Props = {
   applicationId: string
@@ -46,8 +49,79 @@ export default function ApplicationAllotmentPaymentCard({
   const [sendingReminder, setSendingReminder] = useState(false)
   const [printing, setPrinting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
+  const [markPaidOpen, setMarkPaidOpen] = useState(false)
+  const [markingPaid, setMarkingPaid] = useState(false)
+  const [revertingPaid, setRevertingPaid] = useState(false)
+  const [paymentMethod, setPaymentMethod] = useState('Cash')
+  const [paidAmountRupees, setPaidAmountRupees] = useState(
+    paymentAmountPaise ? String(Math.round(paymentAmountPaise / 100)) : '0'
+  )
+  const [referenceNumber, setReferenceNumber] = useState('')
+  const [paymentRemarks, setPaymentRemarks] = useState('')
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  const handleMarkAsPaid = async () => {
+    setError(null)
+    setMessage(null)
+    setMarkingPaid(true)
+
+    try {
+      const res = await fetch(`/api/admin/applications/${applicationId}/mark-paid`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          paymentMethod,
+          amountRupees: Number(paidAmountRupees || 0),
+          referenceNumber: referenceNumber.trim(),
+          remarks: paymentRemarks.trim()
+        })
+      })
+
+      const data = await res.json()
+      if (!res.ok) {
+        setError(data.error ?? 'Failed to mark payment as paid.')
+        return
+      }
+
+      setMarkPaidOpen(false)
+      setMessage('Payment marked as Paid! Stall has been allotted. Refreshing...')
+      setTimeout(() => window.location.reload(), 1200)
+    } catch {
+      setError('Failed to communicate with server.')
+    } finally {
+      setMarkingPaid(false)
+    }
+  }
+
+  const handleRevertOfflinePayment = async () => {
+    const confirmed = window.confirm(
+      `Are you sure you want to revert the offline/cash payment for ${applicationNumber}?\n\nThis will move the application back to "Payment Required" and reserve the stall until payment is received.`
+    )
+    if (!confirmed) return
+
+    setError(null)
+    setMessage(null)
+    setRevertingPaid(true)
+
+    try {
+      const res = await fetch(`/api/admin/applications/${applicationId}/revert-offline-payment`, {
+        method: 'POST'
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        setError(data.error ?? 'Failed to revert offline payment.')
+        return
+      }
+
+      setMessage('Offline payment reverted! Application is back to Payment Required. Refreshing...')
+      setTimeout(() => window.location.reload(), 1200)
+    } catch {
+      setError('Failed to communicate with server.')
+    } finally {
+      setRevertingPaid(false)
+    }
+  }
 
   const cancelAllotment = async () => {
     const confirmed = window.confirm(
@@ -264,17 +338,29 @@ export default function ApplicationAllotmentPaymentCard({
           {canManage && (
             <div className='flex flex-wrap items-center gap-2 pt-1 border-t'>
               {!isPaid && !isFree && (
-                <Button
-                  type='button'
-                  size='sm'
-                  variant='outline'
-                  disabled={regenerating}
-                  onClick={regenerateLink}
-                  className='text-xs gap-1.5'
-                >
-                  {regenerating ? <Loader2Icon className='animate-spin size-3.5' /> : <RefreshCwIcon className='size-3.5' />}
-                  Regenerate Payment Order
-                </Button>
+                <>
+                  <Button
+                    type='button'
+                    size='sm'
+                    variant='default'
+                    onClick={() => setMarkPaidOpen(true)}
+                    className='text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white'
+                  >
+                    <CheckIcon className='size-3.5' />
+                    Mark as Paid (Cash / Offline)
+                  </Button>
+                  <Button
+                    type='button'
+                    size='sm'
+                    variant='outline'
+                    disabled={regenerating}
+                    onClick={regenerateLink}
+                    className='text-xs gap-1.5'
+                  >
+                    {regenerating ? <Loader2Icon className='animate-spin size-3.5' /> : <RefreshCwIcon className='size-3.5' />}
+                    Regenerate Payment Order
+                  </Button>
+                </>
               )}
 
               {/* Re-enabled 2026-11-04 — corrected Hindi-format templates for
@@ -300,6 +386,20 @@ export default function ApplicationAllotmentPaymentCard({
                 </Button>
               )}
 
+              {isPaid && !isFree && (
+                <Button
+                  type='button'
+                  size='sm'
+                  variant='outline'
+                  disabled={revertingPaid}
+                  onClick={handleRevertOfflinePayment}
+                  className='text-xs gap-1.5 border-amber-300 text-amber-800 hover:bg-amber-50'
+                >
+                  {revertingPaid ? <Loader2Icon className='animate-spin size-3.5' /> : <RefreshCwIcon className='size-3.5' />}
+                  Revert Offline Payment
+                </Button>
+              )}
+
               {hasAllotment && (
                 <Button
                   type='button'
@@ -320,6 +420,82 @@ export default function ApplicationAllotmentPaymentCard({
         {error && <p className='text-xs font-semibold text-destructive'>{error}</p>}
         {message && <p className='text-xs font-semibold text-emerald-700'>{message}</p>}
       </CardContent>
+
+      <Dialog open={markPaidOpen} onOpenChange={setMarkPaidOpen}>
+        <DialogContent className='sm:max-w-md'>
+          <DialogHeader>
+            <DialogTitle>Mark Allotment Payment as Paid</DialogTitle>
+            <DialogDescription>
+              Confirm offline/cash payment received for application <strong>{applicationNumber}</strong>
+              {stallNumber ? ` (Stall: ${stallNumber})` : ''}. Confirming will immediately allot the stall.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className='space-y-4 py-2'>
+            <div className='grid gap-1.5'>
+              <Label htmlFor='offline-payment-method'>Payment Method</Label>
+              <select
+                id='offline-payment-method'
+                value={paymentMethod}
+                onChange={e => setPaymentMethod(e.target.value)}
+                className='h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background'
+              >
+                <option value='Cash'>Cash</option>
+                <option value='NEFT / RTGS'>NEFT / RTGS</option>
+                <option value='UPI / Offline'>UPI / Offline</option>
+                <option value='DD / Cheque'>DD / Cheque</option>
+              </select>
+            </div>
+
+            <div className='grid gap-1.5'>
+              <Label htmlFor='offline-amount'>Amount Received (₹)</Label>
+              <Input
+                id='offline-amount'
+                type='number'
+                min='0'
+                value={paidAmountRupees}
+                onChange={e => setPaidAmountRupees(e.target.value)}
+              />
+            </div>
+
+            <div className='grid gap-1.5'>
+              <Label htmlFor='offline-ref'>Reference / Receipt No. (optional)</Label>
+              <Input
+                id='offline-ref'
+                value={referenceNumber}
+                onChange={e => setReferenceNumber(e.target.value)}
+                placeholder='e.g. Receipt #1042 / Cash Voucher / UTR'
+              />
+            </div>
+
+            <div className='grid gap-1.5'>
+              <Label htmlFor='offline-remarks'>Remarks (optional)</Label>
+              <Textarea
+                id='offline-remarks'
+                rows={2}
+                value={paymentRemarks}
+                onChange={e => setPaymentRemarks(e.target.value)}
+                placeholder='e.g. Received cash at counter'
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button type='button' variant='outline' onClick={() => setMarkPaidOpen(false)} disabled={markingPaid}>
+              Cancel
+            </Button>
+            <Button
+              type='button'
+              onClick={handleMarkAsPaid}
+              disabled={markingPaid}
+              className='bg-emerald-600 hover:bg-emerald-700 text-white'
+            >
+              {markingPaid && <Loader2Icon className='mr-2 size-4 animate-spin' />}
+              Confirm &amp; Mark as Paid
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   )
 }

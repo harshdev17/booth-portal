@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 
 import { query } from '@/lib/db/client'
+import { decryptAadhaar } from '@/lib/applications/aadhaar-crypto'
 import { requirePermission } from '@/lib/rbac/authorize'
 import { parsePageSize, resolveLimit } from '@/lib/pagination'
 import PoliceAllottedStallsView, { type PoliceAllottedItem } from '@/views/police/PoliceAllottedStallsView'
@@ -19,11 +20,13 @@ export default async function PoliceDashboardPage({
     category?: string
     page?: string
     pageSize?: string
+    sort?: string
+    dir?: string
   }>
 }) {
   await requirePermission('police:view')
 
-  const { q, category, page: pageParam, pageSize: pageSizeParam } = await searchParams
+  const { q, category, page: pageParam, pageSize: pageSizeParam, sort: sortParam, dir: dirParam } = await searchParams
 
   const pageSize = parsePageSize(pageSizeParam, DEFAULT_PAGE_SIZE)
   const page = pageSize === 'all' ? 1 : Math.max(1, Number(pageParam) || 1)
@@ -112,7 +115,21 @@ export default async function PoliceDashboardPage({
     queryParams.push(limit, offset)
   }
 
-  const allottedApps = await query<PoliceAllottedItem[]>(
+  const SORT_COLUMNS: Record<string, string> = {
+    stall: 'su.stall_number',
+    app_number: "COALESCE(a.application_number, da.application_number, CONCAT('STALL-', su.stall_number))",
+    applicant: "COALESCE(a.representative_name, da.contact_person, da.allottee_name, 'Allotted Vendor')",
+    category: 'c.name',
+    police_station: "COALESCE(a.police_station_name, '')",
+    status: "COALESCE(a.status, 'allotted')"
+  }
+  const activeSort = sortParam && SORT_COLUMNS[sortParam] ? sortParam : 'stall'
+  const activeDir: 'asc' | 'desc' = dirParam === 'desc' ? 'desc' : 'asc'
+  const orderByClause = `${SORT_COLUMNS[activeSort]} ${activeDir === 'desc' ? 'DESC' : 'ASC'}, su.id DESC`
+
+  const allottedAppsRaw = await query<
+    Array<PoliceAllottedItem & { aadhaar_ciphertext?: Buffer | null; direct_aadhaar_number?: string | null }>
+  >(
     `SELECT 
         COALESCE(a.id, da.application_id, 0) AS id,
         COALESCE(a.application_number, da.application_number, CONCAT('STALL-', su.stall_number)) AS application_number,
@@ -128,6 +145,8 @@ export default async function PoliceDashboardPage({
         COALESCE(a.mobile_number, da.mobile_number, '—') AS mobile_number,
         a.alternate_mobile,
         COALESCE(a.aadhaar_last4, RIGHT(da.aadhaar_number, 4), '—') AS aadhaar_last4,
+        a.aadhaar_ciphertext,
+        da.aadhaar_number AS direct_aadhaar_number,
         COALESCE(a.work_purpose, da.work_purpose) AS work_purpose,
         COALESCE(a.status, 'allotted') AS status,
         COALESCE(a.submitted_at, da.allotted_at, su.created_at) AS submitted_at,
@@ -152,16 +171,34 @@ export default async function PoliceDashboardPage({
        ) da_max ON da_max.max_id = da1.id
      ) da ON da.shop_unit_id = su.id
      WHERE ${whereClause}
-     ORDER BY su.stall_number ASC, su.id DESC
+     ORDER BY ${orderByClause}
      ${limitClause}`,
     queryParams
   )
+
+  const allottedApps: PoliceAllottedItem[] = allottedAppsRaw.map(({ aadhaar_ciphertext, direct_aadhaar_number, ...rest }) => {
+    let aadhaar_number = '—'
+    if (aadhaar_ciphertext) {
+      try {
+        aadhaar_number = decryptAadhaar(aadhaar_ciphertext) || (rest.aadhaar_last4 !== '—' ? `•••• ${rest.aadhaar_last4}` : '—')
+      } catch {
+        aadhaar_number = rest.aadhaar_last4 !== '—' ? `•••• ${rest.aadhaar_last4}` : '—'
+      }
+    } else if (direct_aadhaar_number) {
+      aadhaar_number = direct_aadhaar_number
+    } else if (rest.aadhaar_last4 && rest.aadhaar_last4 !== '—') {
+      aadhaar_number = `•••• ${rest.aadhaar_last4}`
+    }
+    return { ...rest, aadhaar_number }
+  })
 
   const buildPageUrl = (targetPage: number) => {
     const sp = new URLSearchParams()
     if (q) sp.set('q', q)
     if (category) sp.set('category', category)
     if (pageSize !== DEFAULT_PAGE_SIZE) sp.set('pageSize', String(pageSize))
+    if (sortParam && SORT_COLUMNS[sortParam]) sp.set('sort', sortParam)
+    if (dirParam === 'desc') sp.set('dir', 'desc')
     if (targetPage > 1) sp.set('page', String(targetPage))
     const qs = sp.toString()
     return qs ? `/police/dashboard?${qs}` : '/police/dashboard'
@@ -172,8 +209,21 @@ export default async function PoliceDashboardPage({
     if (q) sp.set('q', q)
     if (category) sp.set('category', category)
     if (targetSize !== DEFAULT_PAGE_SIZE) sp.set('pageSize', String(targetSize))
+    if (sortParam && SORT_COLUMNS[sortParam]) sp.set('sort', sortParam)
+    if (dirParam === 'desc') sp.set('dir', 'desc')
     const qs = sp.toString()
     return qs ? `/police/dashboard?${qs}` : '/police/dashboard'
+  }
+
+  const buildSortUrl = (col: string) => {
+    const sp = new URLSearchParams()
+    if (q) sp.set('q', q)
+    if (category) sp.set('category', category)
+    if (pageSize !== DEFAULT_PAGE_SIZE) sp.set('pageSize', String(pageSize))
+    const nextDir = activeSort === col && activeDir === 'asc' ? 'desc' : 'asc'
+    sp.set('sort', col)
+    sp.set('dir', nextDir)
+    return `/police/dashboard?${sp.toString()}`
   }
 
   return (
@@ -187,6 +237,9 @@ export default async function PoliceDashboardPage({
       pageSize={pageSize}
       buildPageUrl={buildPageUrl}
       buildPageSizeUrl={buildPageSizeUrl}
+      sort={activeSort}
+      dir={activeDir}
+      buildSortUrl={buildSortUrl}
       viewMode='police'
     />
   )

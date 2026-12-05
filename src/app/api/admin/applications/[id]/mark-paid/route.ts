@@ -1,0 +1,105 @@
+import { NextResponse } from 'next/server'
+
+import { logAudit } from '@/lib/audit/log'
+import { withTransaction } from '@/lib/db/client'
+import { notifyAllotmentPaymentSuccess } from '@/lib/notifications/payment-success'
+import { requirePermission } from '@/lib/rbac/authorize'
+import { decodeId } from '@/lib/security/opaque-id'
+
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const session = await requirePermission('allotment:perform')
+  const { id } = await params
+  const applicationId = decodeId(id)
+
+  if (applicationId === null) {
+    return NextResponse.json({ error: 'Invalid application ID.' }, { status: 400 })
+  }
+
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
+  const paymentMethod = typeof body?.paymentMethod === 'string' && body.paymentMethod.trim() ? body.paymentMethod.trim() : 'Cash'
+  const amountRupees = Math.max(0, Math.round(Number(body?.amountRupees ?? 0)))
+  const referenceNumber = typeof body?.referenceNumber === 'string' ? body.referenceNumber.trim() : ''
+  const remarks = typeof body?.remarks === 'string' ? body.remarks.trim() : ''
+
+  const amountPaise = amountRupees * 100
+  const methodSlug = paymentMethod.toUpperCase().replace(/[^A-Z0-9]/g, '') || 'CASH'
+  const offlinePaymentRef = referenceNumber
+    ? `OFFLINE-${methodSlug}-${referenceNumber}`
+    : `OFFLINE-${methodSlug}-${Date.now()}`
+
+  const auditNote = [
+    `Payment Method: ${paymentMethod}`,
+    `Amount: ₹${amountRupees.toLocaleString('en-IN')}`,
+    referenceNumber ? `Ref/Receipt: ${referenceNumber}` : null,
+    remarks ? `Remarks: ${remarks}` : null
+  ]
+    .filter(Boolean)
+    .join(' | ')
+
+  try {
+    const result = await withTransaction(async tx => {
+      const apps = await tx<Array<{ id: number; application_number: string; status: string }>>(
+        `SELECT id, application_number, status FROM applications WHERE id = ? FOR UPDATE`,
+        [applicationId]
+      )
+      const app = apps[0]
+      if (!app) {
+        throw new Error('Application not found.')
+      }
+      if (app.status !== 'payment_required') {
+        throw new Error(`Application is currently "${app.status}" — only applications awaiting payment can be marked as paid.`)
+      }
+
+      await tx(
+        `INSERT INTO payments (application_id, purpose, amount_paise, status, razorpay_payment_id, paid_at)
+         VALUES (?, 'pay_now', ?, 'captured', ?, NOW())
+         ON DUPLICATE KEY UPDATE
+           amount_paise = VALUES(amount_paise),
+           status = 'captured',
+           razorpay_payment_id = VALUES(razorpay_payment_id),
+           paid_at = NOW()`,
+        [applicationId, amountPaise, offlinePaymentRef]
+      )
+
+      await tx(`UPDATE applications SET status = 'allotted' WHERE id = ? AND status = 'payment_required'`, [applicationId])
+      await tx(`UPDATE shop_units SET status = 'allotted' WHERE allotted_to_application_id = ?`, [applicationId])
+      await tx(
+        `UPDATE direct_allotments
+         SET payment_status = 'paid',
+             notes = CASE WHEN notes IS NULL OR notes = '' THEN ? ELSE CONCAT(notes, '\n', ?) END
+         WHERE application_id = ?`,
+        [auditNote, auditNote, applicationId]
+      )
+      await tx(
+        `UPDATE draw_allocations SET status = 'confirmed' WHERE application_id = ? AND allocation_type = 'allotted'`,
+        [applicationId]
+      )
+
+      return { applicationNumber: app.application_number }
+    })
+
+    await logAudit({
+      actorUserId: session.userId,
+      actorRoleKey: null,
+      action: 'allotment.offline_payment_marked_paid',
+      module: 'allotment',
+      entityType: 'application',
+      entityId: String(applicationId),
+      newValue: {
+        applicationNumber: result.applicationNumber,
+        paymentMethod,
+        amountRupees,
+        referenceNumber: referenceNumber || null,
+        remarks: remarks || null,
+        offlinePaymentRef
+      }
+    })
+
+    await notifyAllotmentPaymentSuccess(applicationId, amountPaise)
+
+    return NextResponse.json({ success: true, status: 'allotted' })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to mark payment as paid.'
+    return NextResponse.json({ error: message }, { status: 400 })
+  }
+}

@@ -79,6 +79,12 @@ export const navItems: NavItem[] = [
         label: 'Mela Ground Applications',
         href: '/admin/mela-ground-applications',
         permission: 'application:view'
+      },
+      {
+        icon: 'Building2',
+        label: 'Jyotisar SARAS Applications',
+        href: '/admin/jyotisar-saras-applications',
+        permission: 'application:view'
       }
     ]
   },

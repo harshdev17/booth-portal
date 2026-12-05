@@ -37,7 +37,14 @@ export async function POST(request: Request) {
 
   const rawApplicationId = typeof body?.applicationId === 'string' ? body.applicationId : null
   const applicationId = rawApplicationId ? decodeId(rawApplicationId) : null
-  const shopUnitId = Number(body?.shopUnitId)
+  const rawShopUnitId = body?.shopUnitId
+  const numericShopUnitId = Number(rawShopUnitId)
+  const shopUnitId =
+    Number.isInteger(numericShopUnitId) && numericShopUnitId > 0
+      ? numericShopUnitId
+      : typeof rawShopUnitId === 'string'
+        ? (decodeId(rawShopUnitId) ?? 0)
+        : 0
   const paymentAmountRupees = Math.max(0, Math.round(Number(body?.paymentAmountRupees || 0)))
   const notes = typeof body?.notes === 'string' ? body.notes.trim() || null : null
   const sendNotificationToggle = body?.sendNotification !== false

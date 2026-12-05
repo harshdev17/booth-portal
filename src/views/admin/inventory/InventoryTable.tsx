@@ -431,6 +431,51 @@ const InventoryTable = ({
 
   const [editingRow, setEditingRow] = useState<ShopUnitRowData | null>(null)
   const [editForm, setEditForm] = useState<StallFormState>(EMPTY_FORM)
+  const [editDirectMode, setEditDirectMode] = useState<'new' | 'existing'>('new')
+  const [editAppSearchQuery, setEditAppSearchQuery] = useState('')
+  const [editAppSearching, setEditAppSearching] = useState(false)
+  const [editAppSearchResults, setEditAppSearchResults] = useState<
+    Array<{
+      id: string
+      applicationNumber: string
+      representativeName: string
+      organisationName: string | null
+      mobileNumber: string
+      categoryId: number
+      categoryName: string
+    }>
+  >([])
+  const [editSelectedApp, setEditSelectedApp] = useState<{
+    id: string
+    applicationNumber: string
+    representativeName: string
+    organisationName: string | null
+    mobileNumber: string
+    categoryId: number
+    categoryName: string
+  } | null>(null)
+
+  const searchEditApprovedApplications = async (q: string) => {
+    setEditAppSearchQuery(q)
+    if (q.trim().length < 3) {
+      setEditAppSearchResults([])
+      return
+    }
+    setEditAppSearching(true)
+    try {
+      const res = await fetch(`/api/admin/applications/search-approved?q=${encodeURIComponent(q.trim())}`)
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && Array.isArray(data.results)) {
+        setEditAppSearchResults(data.results)
+      } else {
+        setEditAppSearchResults([])
+      }
+    } catch {
+      setEditAppSearchResults([])
+    } finally {
+      setEditAppSearching(false)
+    }
+  }
   const [editSubmitting, setEditSubmitting] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
 
@@ -1437,11 +1482,18 @@ const InventoryTable = ({
       (editingRow.status === 'available' || editingRow.status === 'reserved_for_direct_allotment')
 
     if (isDoingDirectAllotment) {
-      if (!editForm.allotteeName.trim()) {
-        setEditError('Organisation / Allottee name is mandatory.')
+      if (editDirectMode === 'existing') {
+        if (!editSelectedApp) {
+          setEditError('Please search and select an approved application.')
 
-        return
-      }
+          return
+        }
+      } else {
+        if (!editForm.allotteeName.trim()) {
+          setEditError('Organisation / Allottee name is mandatory.')
+
+          return
+        }
 
       if (!editForm.fatherName.trim()) {
         setEditError("Father's / Husband's name is mandatory.")
@@ -1478,6 +1530,7 @@ const InventoryTable = ({
 
         return
       }
+      }
     }
 
     setEditSubmitting(true)
@@ -1501,6 +1554,49 @@ const InventoryTable = ({
 
       if (!response.ok) {
         setEditError(body.error ?? 'Could not update this booth/stall.')
+
+        return
+      }
+
+      if (isDoingDirectAllotment && editDirectMode === 'existing' && editSelectedApp) {
+        const linkRes = await fetch('/api/admin/direct-allotments/link-existing', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            applicationId: editSelectedApp.id,
+            shopUnitId: String(editingRow.id),
+            paymentAmountRupees: editForm.emdAmount.trim() ? Number(editForm.emdAmount) : 0,
+            notes: editForm.notes.trim() || undefined,
+            confirmCategoryChange: true
+          })
+        })
+
+        const linkData = await linkRes.json()
+
+        if (!linkRes.ok) {
+          setEditError(linkData.error ?? 'Stall updated, but linking existing application failed.')
+
+          return
+        }
+
+        setRows(prev =>
+          prev.map(r =>
+            r.id === editingRow.id
+              ? {
+                  ...r,
+                  stallNumber: editForm.stallNumber.trim(),
+                  shopType: editForm.shopType as 'single' | 'double',
+                  categoryName: editForm.categoryName,
+                  direction: editForm.direction.trim() || null,
+                  status: linkData.shopStatus || (Number(editForm.emdAmount || 0) > 0 ? 'reserved' : 'allotted'),
+                  isDirectAllotment: true,
+                  applicationNumber: editSelectedApp.applicationNumber,
+                  applicantName: editSelectedApp.representativeName
+                }
+              : r
+          )
+        )
+        setEditingRow(null)
 
         return
       }
@@ -1632,6 +1728,7 @@ const InventoryTable = ({
       'Direction',
       'Stall Amount',
       'Status',
+      'Application Number',
       'Payment Date',
       ...(showAllotmentPaymentCol ? ['Allotment Payment'] : []),
       ...(showAuctionPaymentCols ? ['Auction Participation Payment', 'Auction Final Payment'] : []),
@@ -1668,6 +1765,7 @@ const InventoryTable = ({
         row.direction ?? '',
         formatRupees(stallAmount),
         STATUS_CONFIG[row.status]?.label ?? row.status,
+        row.applicationNumber ?? '',
         row.paymentDate ? new Date(row.paymentDate).toLocaleDateString('en-IN') : '',
         ...(showAllotmentPaymentCol ? [formatRupees(row.allotmentPaymentPaise)] : []),
         ...(showAuctionPaymentCols
@@ -3495,6 +3593,90 @@ const InventoryTable = ({
 
                 {editForm.isDirectAllotment && (
                   <div className='space-y-3 pt-2 border-t'>
+                    <div className='flex gap-2'>
+                      <Button
+                        type='button'
+                        size='sm'
+                        variant={editDirectMode === 'new' ? 'default' : 'outline'}
+                        onClick={() => setEditDirectMode('new')}
+                      >
+                        New Allottee
+                      </Button>
+                      <Button
+                        type='button'
+                        size='sm'
+                        variant={editDirectMode === 'existing' ? 'default' : 'outline'}
+                        onClick={() => setEditDirectMode('existing')}
+                      >
+                        Existing Application
+                      </Button>
+                    </div>
+
+                    {editDirectMode === 'existing' ? (
+                      <div className='space-y-3'>
+                        <div className='grid gap-1.5'>
+                          <Label>Search Approved Application <span className='text-destructive'>*</span></Label>
+                          <Input
+                            value={editAppSearchQuery}
+                            onChange={e => searchEditApprovedApplications(e.target.value)}
+                            placeholder='Search by IGM application number, mobile number, or name'
+                          />
+                          {editAppSearching && <p className='text-xs text-muted-foreground'>Searching…</p>}
+                          {!editAppSearching && editAppSearchQuery.trim().length >= 3 && editAppSearchResults.length === 0 && (
+                            <p className='text-xs text-muted-foreground'>No approved application found.</p>
+                          )}
+                          {editAppSearchResults.length > 0 && (
+                            <div className='max-h-44 overflow-y-auto rounded-md border bg-background divide-y'>
+                              {editAppSearchResults.map(app => (
+                                <button
+                                  key={app.id}
+                                  type='button'
+                                  onClick={() => {
+                                    setEditSelectedApp(app)
+                                    setEditAppSearchResults([])
+                                  }}
+                                  className='w-full px-3 py-2 text-left text-xs hover:bg-muted/60 flex items-center justify-between gap-2'
+                                >
+                                  <div>
+                                    <p className='font-semibold text-[#0c2847]'>
+                                      {app.applicationNumber} — {app.representativeName}
+                                    </p>
+                                    <p className='text-muted-foreground'>
+                                      {app.organisationName ? `${app.organisationName} • ` : ''}
+                                      {app.mobileNumber} • {app.categoryName}
+                                    </p>
+                                  </div>
+                                  <Badge variant='outline' className='text-[10px]'>Select</Badge>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {editSelectedApp && (
+                          <div className='rounded-md border border-emerald-200 bg-emerald-50/70 p-2.5 text-xs flex items-center justify-between gap-2'>
+                            <div>
+                              <p className='font-semibold text-emerald-900'>
+                                Selected: {editSelectedApp.applicationNumber} ({editSelectedApp.representativeName})
+                              </p>
+                              <p className='text-emerald-700'>
+                                {editSelectedApp.mobileNumber} • {editSelectedApp.categoryName}
+                              </p>
+                            </div>
+                            <Button
+                              type='button'
+                              size='sm'
+                              variant='ghost'
+                              className='h-7 px-2 text-xs'
+                              onClick={() => setEditSelectedApp(null)}
+                            >
+                              Change
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <>
                     <div className='grid grid-cols-2 gap-3'>
                       <div className='grid gap-1.5'>
                         <Label htmlFor='edit-allottee-name'>Organisation / Allottee Name <span className='text-destructive'>*</span></Label>
@@ -3597,6 +3779,8 @@ const InventoryTable = ({
                         onCheckedChange={checked => setEditForm(prev => ({ ...prev, sendNotification: checked }))}
                       />
                     </div>
+                      </>
+                    )}
                   </div>
                 )}
               </div>

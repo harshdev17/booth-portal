@@ -306,7 +306,6 @@ const MelaGroundApplicationsTableClient = ({
                   <th className='py-3 px-4'>Application No.</th>
                   <th className='py-3 px-4'>Applicant</th>
                   <th className='py-3 px-4'>Contact</th>
-                  <th className='py-3 px-4'>Stall</th>
                   <th className='py-3 px-4'>Status</th>
                   <th className='py-3 px-4'>Payment</th>
                   <th className='py-3 px-4'>Created</th>
@@ -333,7 +332,6 @@ const MelaGroundApplicationsTableClient = ({
                         <p className='font-mono font-medium text-slate-800'>{row.mobile_number}</p>
                         <p className='text-muted-foreground truncate max-w-[180px]'>{row.email}</p>
                       </td>
-                      <td className='py-3.5 px-4 font-mono text-xs'>{row.stall_number ?? '—'}</td>
                       <td className='py-3.5 px-4'>
                         <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${statusCfg.color}`}>
                           {statusCfg.label}

@@ -131,7 +131,7 @@ const ApplicationsAdminPage = async ({
   const limit = resolveLimit(pageSize)
   const offset = pageSize === 'all' ? 0 : (page - 1) * pageSize
 
-  const conditions: string[] = []
+  const conditions: string[] = ['c.external_apply_url IS NULL']
   const params: unknown[] = []
 
   // Exclude raw draft applications that were abandoned without submission
@@ -177,7 +177,7 @@ const ApplicationsAdminPage = async ({
   // is excluded — matches `conditions`' own "All" default above, so the
   // "All" tab's own count and list agree, and so does the sidebar's
   // per-category count (admin/layout.tsx's getCachedCategoryCounts).
-  const statsConditions = ["a.status != 'draft'"]
+  const statsConditions = ["a.status != 'draft'", 'c.external_apply_url IS NULL']
   const statsParams: unknown[] = []
 
   if (category && category !== 'all') {
@@ -265,7 +265,7 @@ const ApplicationsAdminPage = async ({
     withPooledConnection(async query => {
       const [categories, statsRows, countRows, waitlistRows] = await Promise.all([
         query<Array<{ id: number; name: string; slug: string }>>(
-          `SELECT id, name, slug FROM categories WHERE status != 'archived' ORDER BY display_order ASC`
+          `SELECT id, name, slug FROM categories WHERE status != 'archived' AND external_apply_url IS NULL ORDER BY display_order ASC`
         ),
         query<Array<{ status: string; count: number }>>(
           `SELECT a.status, COUNT(*) AS count

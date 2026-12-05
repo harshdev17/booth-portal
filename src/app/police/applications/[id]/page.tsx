@@ -27,7 +27,7 @@ import { decodeId } from '@/lib/security/opaque-id'
 import PolicePrintDossierButton from '@/views/police/PolicePrintDossierButton'
 
 export const metadata: Metadata = {
-  title: 'Police Verification — Candidate Full Dossier'
+  title: 'Police Verification — Application Details'
 }
 
 type PoliceAppDetailRow = {
@@ -152,7 +152,7 @@ export default async function PoliceApplicationDetailPage({
         <div className='flex items-center gap-2'>
           <span className='inline-flex items-center gap-1.5 text-xs font-mono font-semibold bg-blue-50 text-[#0c2847] border border-blue-200 px-3 py-1 rounded-md shadow-2xs'>
             <ShieldCheckIcon className='size-3.5 text-blue-700' />
-            Police Security Dossier · {app.application_number}
+            Application Number · {app.application_number}
           </span>
         </div>
       </div>
@@ -235,7 +235,7 @@ export default async function PoliceApplicationDetailPage({
             )}
 
             <div className='w-full sm:w-auto flex justify-end'>
-              <PolicePrintDossierButton />
+              {/* Print Dossier removed */}
             </div>
           </div>
         </div>
