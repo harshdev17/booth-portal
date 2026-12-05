@@ -11,6 +11,7 @@ import { requirePermission } from '@/lib/rbac/authorize'
 import { encodeId } from '@/lib/security/opaque-id'
 import MelaGroundApplicationsFilterBar from '@/views/admin/mela-ground-applications/MelaGroundApplicationsFilterBar'
 import MelaGroundApplicationsTableClient from '@/views/admin/mela-ground-applications/MelaGroundApplicationsTableClient'
+import CategoryPaymentDeadlineBar from '@/views/admin/mela-ground-applications/CategoryPaymentDeadlineBar'
 
 const DEFAULT_PAGE_SIZE = 25
 
@@ -53,8 +54,8 @@ const JyotisarSarasApplicationsPage = async ({
   const limit = resolveLimit(pageSize)
   const offset = pageSize === 'all' ? 0 : (page - 1) * pageSize
 
-  const categoryRows = await query<Array<{ id: number; name: string }>>(
-    `SELECT id, name FROM categories WHERE external_apply_url IS NOT NULL AND name LIKE '%Jyotisar%' LIMIT 1`
+  const categoryRows = await query<Array<{ id: number; name: string; allotment_payment_deadline_at: string | null }>>(
+    `SELECT id, name, allotment_payment_deadline_at FROM categories WHERE external_apply_url IS NOT NULL AND name LIKE '%Jyotisar%' LIMIT 1`
   )
 
   const category = categoryRows[0] ?? null
@@ -157,7 +158,14 @@ const JyotisarSarasApplicationsPage = async ({
 
       <Card className='shadow-xs'>
         <CardContent className='pt-6'>
-          <MelaGroundApplicationsFilterBar />
+          {category && (
+        <CategoryPaymentDeadlineBar
+          categoryId={category.id}
+          initialDeadline={category.allotment_payment_deadline_at}
+        />
+      )}
+
+      <MelaGroundApplicationsFilterBar />
         </CardContent>
       </Card>
 

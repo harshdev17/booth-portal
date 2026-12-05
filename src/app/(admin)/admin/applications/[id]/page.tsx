@@ -618,7 +618,12 @@ const ApplicationDetailPage = async ({
   // re-approving is safe and re-admits it into the next draw/Declare Result
   // round exactly like 'not_selected' does.
   const canApprove =
-    (isReviewStage || app.status === 'rejected' || app.status === 'not_selected' || app.status === 'cancelled') &&
+    (isReviewStage ||
+      app.status === 'rejected' ||
+      app.status === 'not_selected' ||
+      app.status === 'selected_for_auction' ||
+      app.status === 'cancelled' ||
+      app.status === 'selected_for_auction') &&
     !!permissions?.has('application:approve') &&
     !!approvalChecklist?.allDocumentsVerified
 
@@ -630,6 +635,7 @@ const ApplicationDetailPage = async ({
       app.status === 'query_raised' ||
       app.status === 'approved' ||
       app.status === 'not_selected' ||
+      app.status === 'selected_for_auction' ||
       app.status === 'cancelled') &&
     !!permissions?.has('application:reject')
 
@@ -637,7 +643,7 @@ const ApplicationDetailPage = async ({
     ? undefined
     : !permissions?.has('application:approve')
       ? 'You do not have permission to approve applications.'
-      : !isReviewStage && app.status !== 'rejected' && app.status !== 'not_selected' && app.status !== 'cancelled'
+      : !isReviewStage && app.status !== 'rejected' && app.status !== 'not_selected' && app.status !== 'cancelled' && app.status !== 'selected_for_auction'
         ? `Approve is only available while the application is under review, or was rejected/not selected/cancelled by mistake (current status: ${statusCfg.label}).`
         : 'Every required document must be verified before this application can be approved.'
 
