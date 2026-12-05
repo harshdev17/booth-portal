@@ -555,6 +555,11 @@ const ApplicationsAdminPage = async ({
                   app.status === 'not_selected') &&
                 !!permissions?.has('application:reject')
 
+              // The other direction of the 'not_selected' <-> 'approved' undo
+              // pair Approve/Reject already allow, per explicit request
+              // (2026-12-05) — only meaningful while still 'approved'.
+              const canMarkNotSelected = app.status === 'approved' && !!permissions?.has('application:reject')
+
               // Matches queryApplicationAction's own eligibility check
               // (src/app/server/document-actions.ts) — kept in sync so the
               // menu item is never shown enabled only to be rejected server-side.
@@ -597,6 +602,7 @@ const ApplicationsAdminPage = async ({
                 encodedId,
                 canApprove,
                 canReject,
+                canMarkNotSelected,
                 canRaiseQuery,
                 canSelectForAuction,
                 statusCfg,

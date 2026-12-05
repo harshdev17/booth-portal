@@ -43,6 +43,7 @@ export type ApplicationTableRow = {
   is_direct_allotment: number | boolean
   canApprove: boolean
   canReject: boolean
+  canMarkNotSelected: boolean
   canSelectForAuction: boolean
   canRaiseQuery: boolean
   statusCfg: StatusConfig
@@ -331,6 +332,7 @@ export default function ApplicationsTableClient({ applications, backToListUrl, s
                       rawApplicationId={app.id}
                       canApprove={app.canApprove}
                       canReject={app.canReject}
+                      canMarkNotSelected={app.canMarkNotSelected}
                       canRaiseQuery={app.canRaiseQuery}
                       documents={app.documents}
                       backToListUrl={backToListUrl}

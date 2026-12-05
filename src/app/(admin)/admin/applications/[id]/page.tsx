@@ -644,6 +644,12 @@ const ApplicationDetailPage = async ({
   const canRevertToReview =
     (app.status === 'approved' || app.status === 'rejected') && !!permissions?.has('application:edit')
 
+  // The other direction of the 'not_selected' <-> 'approved' undo pair
+  // Approve/Reject already allow, per explicit request (2026-12-05) — only
+  // meaningful while the application is currently 'approved'. Gated by
+  // application:reject, same as the Reject action it mirrors.
+  const canMarkNotSelected = app.status === 'approved' && !!permissions?.has('application:reject')
+
   const canVerifyDocuments = !!permissions?.has('document:verify')
 
   // Field queries: same permission and same review-stage statuses as the
@@ -1040,6 +1046,7 @@ const ApplicationDetailPage = async ({
             approveDisabledReason={approveDisabledReason}
             rejectDisabledReason={rejectDisabledReason}
             canRevertToReview={canRevertToReview}
+            canMarkNotSelected={canMarkNotSelected}
           />
           {canEditApplication && (
             <Link

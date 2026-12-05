@@ -4,7 +4,7 @@ import { useRef } from 'react'
 
 import Link from 'next/link'
 
-import { CheckIcon, ChevronDownIcon, EyeIcon, HelpCircleIcon, XIcon } from 'lucide-react'
+import { CheckIcon, ChevronDownIcon, EyeIcon, HelpCircleIcon, UserXIcon, XIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -14,7 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { RejectButton } from '@/views/admin/applications/ApplicationDecisionActions'
+import { MarkNotSelectedButton, RejectButton } from '@/views/admin/applications/ApplicationDecisionActions'
 import ApproveApplicationDialog, { type DialogHandle } from '@/views/admin/applications/ApproveApplicationDialog'
 import { RaiseListQueryButton, type DocumentOption } from '@/views/admin/documents/DocumentDecisionActions'
 
@@ -25,6 +25,7 @@ type Props = {
   rawApplicationId: number
   canApprove: boolean
   canReject: boolean
+  canMarkNotSelected: boolean
   canRaiseQuery: boolean
   documents: DocumentOption[]
 
@@ -47,12 +48,14 @@ const ApplicationRowActions = ({
   rawApplicationId,
   canApprove,
   canReject,
+  canMarkNotSelected,
   canRaiseQuery,
   documents,
   backToListUrl
 }: Props) => {
   const approveRef = useRef<DialogHandle>(null)
   const rejectRef = useRef<DialogHandle>(null)
+  const notSelectedRef = useRef<DialogHandle>(null)
   const queryRef = useRef<DialogHandle>(null)
 
   return (
@@ -78,6 +81,10 @@ const ApplicationRowActions = ({
             <XIcon />
             Reject
           </DropdownMenuItem>
+          <DropdownMenuItem disabled={!canMarkNotSelected} onClick={() => notSelectedRef.current?.open()}>
+            <UserXIcon />
+            Not Selected
+          </DropdownMenuItem>
           <DropdownMenuItem disabled={!canRaiseQuery} onClick={() => queryRef.current?.open()}>
             <HelpCircleIcon />
             Raise Query
@@ -87,6 +94,7 @@ const ApplicationRowActions = ({
 
       {canApprove && <ApproveApplicationDialog applicationId={applicationId} hideTrigger ref={approveRef} />}
       {canReject && <RejectButton applicationId={applicationId} hideTrigger ref={rejectRef} />}
+      {canMarkNotSelected && <MarkNotSelectedButton applicationId={applicationId} hideTrigger ref={notSelectedRef} />}
       {canRaiseQuery && (
         <RaiseListQueryButton rawApplicationId={rawApplicationId} documents={documents} hideTrigger ref={queryRef} />
       )}
