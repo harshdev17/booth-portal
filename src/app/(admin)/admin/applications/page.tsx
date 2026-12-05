@@ -544,7 +544,8 @@ const ApplicationsAdminPage = async ({
                 (app.status === 'under_review' ||
                   app.status === 'payment_success' ||
                   app.status === 'rejected' ||
-                  app.status === 'not_selected') &&
+                  app.status === 'not_selected' ||
+                  app.status === 'cancelled') &&
                 !!permissions?.has('application:approve')
 
               const canReject =
@@ -552,7 +553,8 @@ const ApplicationsAdminPage = async ({
                   app.status === 'payment_success' ||
                   app.status === 'query_raised' ||
                   app.status === 'approved' ||
-                  app.status === 'not_selected') &&
+                  app.status === 'not_selected' ||
+                  app.status === 'cancelled') &&
                 !!permissions?.has('application:reject')
 
               // The other direction of the 'not_selected' <-> 'approved' undo

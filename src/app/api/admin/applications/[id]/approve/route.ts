@@ -57,7 +57,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // 'not_selected' (a draw category's Approved application that wasn't
     // picked) is included the same way, per explicit request (2026-12-05):
     // re-approving one re-admits it into the next draw/Declare Result round.
-    if (!['under_review', 'payment_success', 'rejected', 'not_selected'].includes(checklist.status)) {
+    // 'cancelled' (allotment cancelled for non-payment or similar) is
+    // included the same way, per explicit request (2026-12-05): the stall
+    // itself is already fully freed by cancel-allotment.ts before the
+    // application reaches this status, so re-approving is safe and re-admits
+    // the application into the next draw/Declare Result round exactly like
+    // 'not_selected' does.
+    if (!['under_review', 'payment_success', 'rejected', 'not_selected', 'cancelled'].includes(checklist.status)) {
       return NextResponse.json(
         { error: `This application is "${checklist.status}" — it cannot be approved from here.` },
         { status: 409 }
@@ -87,7 +93,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     await query(
-      `UPDATE applications SET status = 'approved' WHERE id = ? AND status IN ('under_review', 'payment_success', 'rejected', 'not_selected')`,
+      `UPDATE applications SET status = 'approved' WHERE id = ? AND status IN ('under_review', 'payment_success', 'rejected', 'not_selected', 'cancelled')`,
       [applicationId]
     )
 
@@ -104,7 +110,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       module: 'applications',
       entityType: 'application',
       entityId: String(applicationId),
-      previousValue: { status: 'under_review' },
+      previousValue: { status: checklist.status },
       newValue: { status: 'approved', fieldsMarkedChecked: newlyCheckedKeys, notified: false }
     })
 

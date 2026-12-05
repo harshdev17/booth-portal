@@ -27,6 +27,15 @@ import { Textarea } from '@/components/ui/textarea'
 
 type Category = { id: number; name: string }
 type Stall = { id: number; categoryId: number; stallNumber: string; shopType: string; direction: string | null }
+type ApprovedApplication = {
+  id: string
+  applicationNumber: string
+  representativeName: string
+  organisationName: string | null
+  mobileNumber: string
+  categoryId: number
+  categoryName: string
+}
 type Existing = {
   id: number
   applicationId: number | null
@@ -73,6 +82,91 @@ export default function DirectAllotmentClient({
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const availableStalls = useMemo(() => stalls.filter(stall => stall.categoryId === categoryId), [stalls, categoryId])
+
+  // 'new' = always-existing manual-entry flow (brand-new allottee record).
+  // 'existing' = pick an application already 'approved' through the normal
+  // apply flow and allot it a stall directly, reusing its own stored detail
+  // instead of retyping it — per explicit request (2026-12-05).
+  const [allotmentMode, setAllotmentMode] = useState<'new' | 'existing'>('new')
+  const [appSearchQuery, setAppSearchQuery] = useState('')
+  const [appSearchResults, setAppSearchResults] = useState<ApprovedApplication[]>([])
+  const [appSearching, setAppSearching] = useState(false)
+  const [selectedApp, setSelectedApp] = useState<ApprovedApplication | null>(null)
+  const [existingShopUnitId, setExistingShopUnitId] = useState('')
+  const [existingPaymentAmountRupees, setExistingPaymentAmountRupees] = useState('0')
+  const [existingNotes, setExistingNotes] = useState('')
+  const [existingSendNotification, setExistingSendNotification] = useState(true)
+  const [existingSaving, setExistingSaving] = useState(false)
+  const [existingError, setExistingError] = useState<string | null>(null)
+  const [existingMessage, setExistingMessage] = useState<string | null>(null)
+
+  const existingAvailableStalls = useMemo(
+    () => (selectedApp ? stalls.filter(stall => stall.categoryId === selectedApp.categoryId) : []),
+    [stalls, selectedApp]
+  )
+
+  const searchApprovedApplications = async (q: string) => {
+    setAppSearchQuery(q)
+    setSelectedApp(null)
+    setExistingShopUnitId('')
+
+    if (q.trim().length < 3) {
+      setAppSearchResults([])
+
+      return
+    }
+
+    setAppSearching(true)
+
+    try {
+      const response = await fetch(`/api/admin/applications/search-approved?q=${encodeURIComponent(q.trim())}`)
+      const data = await response.json()
+
+      setAppSearchResults(response.ok ? data.results : [])
+    } finally {
+      setAppSearching(false)
+    }
+  }
+
+  const allotExisting = async () => {
+    setExistingError(null)
+    setExistingMessage(null)
+
+    if (!selectedApp) return setExistingError('Please select an application.')
+    if (!existingShopUnitId) return setExistingError('Please select an available stall.')
+
+    setExistingSaving(true)
+
+    try {
+      const response = await fetch('/api/admin/direct-allotments/link-existing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          applicationId: selectedApp.id,
+          shopUnitId: Number(existingShopUnitId),
+          paymentAmountRupees: existingPaymentAmountRupees,
+          notes: existingNotes,
+          sendNotification: existingSendNotification
+        })
+      })
+      const data = await response.json()
+
+      if (!response.ok) return setExistingError(data.error ?? 'Could not allot this stall.')
+
+      const paymentPaise = Math.round(Number(existingPaymentAmountRupees || 0) * 100)
+      const successInfo =
+        paymentPaise > 0
+          ? `Stall ${data.stallNumber} reserved successfully (App No: ${data.applicationNumber}). Payment link sent via WhatsApp & Email.`
+          : `Stall ${data.stallNumber} allotted successfully (App No: ${data.applicationNumber}). Allotment letter link sent via WhatsApp & Email.`
+
+      setExistingMessage(successInfo)
+      setTimeout(() => {
+        window.location.reload()
+      }, 1500)
+    } finally {
+      setExistingSaving(false)
+    }
+  }
 
   const createCategory = async () => {
     setError(null)
@@ -327,9 +421,157 @@ export default function DirectAllotmentClient({
           <CardHeader>
             <CardTitle className='text-base'>Direct Booth/Stall Allotment</CardTitle>
             <CardDescription>
-              Enter mandatory allottee details, father&apos;s name, Aadhaar, address, contact, purpose, and stall fee.
+              {allotmentMode === 'new'
+                ? "Enter mandatory allottee details, father's name, Aadhaar, address, contact, purpose, and stall fee."
+                : 'Pick an application already Approved through the normal apply flow and allot it a stall directly — no need to retype its detail.'}
             </CardDescription>
+            <div className='mt-2 flex gap-2'>
+              <Button
+                type='button'
+                size='sm'
+                variant={allotmentMode === 'new' ? 'default' : 'outline'}
+                onClick={() => setAllotmentMode('new')}
+              >
+                New Allottee
+              </Button>
+              <Button
+                type='button'
+                size='sm'
+                variant={allotmentMode === 'existing' ? 'default' : 'outline'}
+                onClick={() => setAllotmentMode('existing')}
+              >
+                Existing Application
+              </Button>
+            </div>
           </CardHeader>
+          {allotmentMode === 'existing' ? (
+            <CardContent className='space-y-4'>
+              <div className='grid gap-1.5'>
+                <Label>Search Approved Application *</Label>
+                <Input
+                  value={appSearchQuery}
+                  onChange={e => searchApprovedApplications(e.target.value)}
+                  placeholder='Search by IGM application number, mobile number, or name'
+                />
+                {appSearching && <p className='text-xs text-muted-foreground'>Searching…</p>}
+                {!appSearching && appSearchQuery.trim().length >= 3 && appSearchResults.length === 0 && (
+                  <p className='text-xs text-muted-foreground'>
+                    No Approved application matches this search.
+                  </p>
+                )}
+                {appSearchResults.length > 0 && !selectedApp && (
+                  <div className='max-h-56 overflow-y-auto rounded-md border border-input'>
+                    {appSearchResults.map(result => (
+                      <button
+                        key={result.id}
+                        type='button'
+                        className='flex w-full flex-col items-start gap-0.5 border-b border-input px-3 py-2 text-left text-sm last:border-b-0 hover:bg-muted'
+                        onClick={() => {
+                          setSelectedApp(result)
+                          setAppSearchResults([])
+                        }}
+                      >
+                        <span className='font-mono font-medium'>{result.applicationNumber}</span>
+                        <span className='text-xs text-muted-foreground'>
+                          {result.representativeName} · {result.mobileNumber} · {result.categoryName}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {selectedApp && (
+                <div className='flex items-start justify-between gap-3 rounded-md border border-input bg-muted/40 p-3'>
+                  <div className='text-sm'>
+                    <p className='font-mono font-medium'>{selectedApp.applicationNumber}</p>
+                    <p className='text-xs text-muted-foreground'>
+                      {selectedApp.representativeName} · {selectedApp.mobileNumber} · {selectedApp.categoryName}
+                    </p>
+                  </div>
+                  <Button
+                    type='button'
+                    size='sm'
+                    variant='ghost'
+                    onClick={() => {
+                      setSelectedApp(null)
+                      setAppSearchQuery('')
+                      setExistingShopUnitId('')
+                    }}
+                  >
+                    Change
+                  </Button>
+                </div>
+              )}
+
+              <div className='grid gap-1.5'>
+                <Label>Available Booth/Stall (in {selectedApp?.categoryName ?? "the application's category"}) *</Label>
+                <select
+                  value={existingShopUnitId}
+                  onChange={e => setExistingShopUnitId(e.target.value)}
+                  className='h-10 rounded-md border border-input bg-background px-3 text-sm'
+                  disabled={!selectedApp}
+                >
+                  <option value=''>Select available stall</option>
+                  {existingAvailableStalls.map(stall => (
+                    <option key={stall.id} value={stall.id}>
+                      {stall.stallNumber} · {stall.shopType}
+                      {stall.direction ? ` · ${stall.direction}` : ''}
+                    </option>
+                  ))}
+                </select>
+                {selectedApp && existingAvailableStalls.length === 0 && (
+                  <p className='text-xs text-muted-foreground'>
+                    No available stalls under {selectedApp.categoryName}. Add stalls under this category in Inventory
+                    first.
+                  </p>
+                )}
+              </div>
+
+              <div className='grid gap-1.5'>
+                <Label>Stall Amount in ₹ (0 for Free Allotment) *</Label>
+                <Input
+                  type='number'
+                  min='0'
+                  value={existingPaymentAmountRupees}
+                  onChange={e => setExistingPaymentAmountRupees(e.target.value)}
+                  placeholder='0'
+                />
+                <p className='text-[11px] text-muted-foreground'>
+                  If 0, stall is allotted immediately. If &gt; 0, a payment link is generated and required to confirm.
+                </p>
+              </div>
+
+              <div className='grid gap-1.5'>
+                <Label>Internal Note (optional)</Label>
+                <Input
+                  value={existingNotes}
+                  onChange={e => setExistingNotes(e.target.value)}
+                  placeholder='Reference memo, recommendation, or remarks'
+                />
+              </div>
+
+              <label className='flex items-center gap-2 text-sm text-slate-700'>
+                <Checkbox
+                  checked={existingSendNotification}
+                  onCheckedChange={checked => setExistingSendNotification(checked === true)}
+                />
+                Notify applicant via WhatsApp &amp; Email
+              </label>
+
+              {existingError && <p className='text-sm font-medium text-destructive'>{existingError}</p>}
+              {existingMessage && <p className='text-sm font-medium text-emerald-700'>{existingMessage}</p>}
+
+              <Button
+                type='button'
+                onClick={allotExisting}
+                disabled={existingSaving || !selectedApp || !existingShopUnitId}
+                className='w-full sm:w-auto'
+              >
+                {existingSaving ? 'Processing Allotment…' : 'Allot Stall'}
+              </Button>
+            </CardContent>
+          ) : (
           <CardContent className='space-y-4'>
             {/* Category & Stall Selection */}
             <div className='grid gap-4 sm:grid-cols-2'>
@@ -522,6 +764,7 @@ export default function DirectAllotmentClient({
               {saving ? 'Processing Allotment…' : 'Allot Stall'}
             </Button>
           </CardContent>
+          )}
         </Card>
 
         {/* Interchange Section */}

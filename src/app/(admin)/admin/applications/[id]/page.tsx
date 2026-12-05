@@ -612,30 +612,40 @@ const ApplicationDetailPage = async ({
   // 'not_selected' (a draw category's Approved application that wasn't
   // picked) is included the same way, per explicit request (2026-12-05) —
   // re-approving re-admits it into the next draw/Declare Result round.
+  // 'cancelled' (allotment cancelled for non-payment or similar) is included
+  // the same way, per explicit request (2026-12-05) — the stall itself is
+  // already fully freed before the application reaches this status, so
+  // re-approving is safe and re-admits it into the next draw/Declare Result
+  // round exactly like 'not_selected' does.
   const canApprove =
-    (isReviewStage || app.status === 'rejected' || app.status === 'not_selected') &&
+    (isReviewStage || app.status === 'rejected' || app.status === 'not_selected' || app.status === 'cancelled') &&
     !!permissions?.has('application:approve') &&
     !!approvalChecklist?.allDocumentsVerified
 
   // 'approved' is included so a mistaken approval can be reversed by
   // rejecting — same "undo" symmetry as approve now allowing 'rejected'.
+  // 'cancelled' included the same way, per explicit request (2026-12-05).
   const canReject =
-    (isReviewStage || app.status === 'query_raised' || app.status === 'approved' || app.status === 'not_selected') &&
+    (isReviewStage ||
+      app.status === 'query_raised' ||
+      app.status === 'approved' ||
+      app.status === 'not_selected' ||
+      app.status === 'cancelled') &&
     !!permissions?.has('application:reject')
 
   const approveDisabledReason = canApprove
     ? undefined
     : !permissions?.has('application:approve')
       ? 'You do not have permission to approve applications.'
-      : !isReviewStage && app.status !== 'rejected' && app.status !== 'not_selected'
-        ? `Approve is only available while the application is under review, or was rejected/not selected by mistake (current status: ${statusCfg.label}).`
+      : !isReviewStage && app.status !== 'rejected' && app.status !== 'not_selected' && app.status !== 'cancelled'
+        ? `Approve is only available while the application is under review, or was rejected/not selected/cancelled by mistake (current status: ${statusCfg.label}).`
         : 'Every required document must be verified before this application can be approved.'
 
   const rejectDisabledReason = canReject
     ? undefined
     : !permissions?.has('application:reject')
       ? 'You do not have permission to reject applications.'
-      : `Reject is only available while the application is under review, has a query raised, or was approved/not selected by mistake (current status: ${statusCfg.label}).`
+      : `Reject is only available while the application is under review, has a query raised, or was approved/not selected/cancelled by mistake (current status: ${statusCfg.label}).`
 
   // Plain undo — puts a mistakenly approved/rejected application back to
   // Under Review without re-deciding it the other way, per explicit

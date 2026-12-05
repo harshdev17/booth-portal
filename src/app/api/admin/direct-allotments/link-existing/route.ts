@@ -1,0 +1,226 @@
+import { NextResponse } from 'next/server'
+
+import { decryptAadhaar } from '@/lib/applications/aadhaar-crypto'
+import { logAudit } from '@/lib/audit/log'
+import { withTransaction } from '@/lib/db/client'
+import { sendNotification } from '@/lib/notifications/service'
+import { requirePermission } from '@/lib/rbac/authorize'
+import { decodeId } from '@/lib/security/opaque-id'
+
+/**
+ * Allots a stall directly to an ALREADY-EXISTING application (one that went
+ * through the normal apply flow and is sitting 'approved'), instead of the
+ * original /api/admin/direct-allotments route's "always create a brand-new
+ * allottee from scratch" behaviour — per explicit request (2026-12-05).
+ * Reuses the application's own stored detail (name, father's name, Aadhaar,
+ * address, mobile, email, work purpose) rather than asking the admin to
+ * retype it, and moves applications.status directly from 'approved' to
+ * 'allotted'/'payment_required' exactly like a normal Declare Result
+ * allotment would, without requiring a draw/Declare Result batch for a
+ * single admin-decided booth.
+ *
+ * The stall's own category must match the application's own category (same
+ * rule the existing "new allottee" form enforces by only listing a
+ * category's own stalls) — deliberately no cross-category override here, to
+ * avoid a repeat of the 2026-11-20 incident where a Declare Result sheet
+ * allotted a Wooden Craft & Carpets applicant onto a Brand Promotion &
+ * Corporate booth (.ai/CHANGELOG.md 2026-12-03).
+ */
+export async function POST(request: Request) {
+  const session = await requirePermission('allotment:perform')
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
+
+  const rawApplicationId = typeof body?.applicationId === 'string' ? body.applicationId : null
+  const applicationId = rawApplicationId ? decodeId(rawApplicationId) : null
+  const shopUnitId = Number(body?.shopUnitId)
+  const paymentAmountRupees = Math.max(0, Math.round(Number(body?.paymentAmountRupees || 0)))
+  const notes = typeof body?.notes === 'string' ? body.notes.trim() || null : null
+  const sendNotificationToggle = body?.sendNotification !== false
+
+  if (applicationId === null) {
+    return NextResponse.json({ error: 'Please select an application.' }, { status: 400 })
+  }
+  if (!Number.isInteger(shopUnitId) || shopUnitId <= 0) {
+    return NextResponse.json({ error: 'Please select an available booth/stall.' }, { status: 400 })
+  }
+
+  const paymentAmountPaise = paymentAmountRupees * 100
+  const isPaymentRequired = paymentAmountPaise > 0
+  const appStatus = isPaymentRequired ? 'payment_required' : 'allotted'
+  const shopStatus = isPaymentRequired ? 'reserved' : 'allotted'
+  const directPaymentStatus = isPaymentRequired ? 'pending' : 'not_required'
+
+  try {
+    const allotted = await withTransaction(async tx => {
+      const apps = await tx<
+        Array<{
+          id: number
+          application_number: string
+          category_id: number
+          status: string
+          organisation_name: string | null
+          representative_name: string
+          father_name: string
+          aadhaar_ciphertext: Buffer
+          address: string
+          mobile_number: string
+          email: string | null
+          work_purpose: string
+        }>
+      >(
+        `SELECT id, application_number, category_id, status, organisation_name, representative_name, father_name,
+                aadhaar_ciphertext, address, mobile_number, email, work_purpose
+         FROM applications WHERE id = ? FOR UPDATE`,
+        [applicationId]
+      )
+      const app = apps[0]
+
+      if (!app) throw new Error('Application not found.')
+      if (app.status !== 'approved') {
+        throw new Error(`This application is "${app.status}" — only an Approved application can be allotted a stall here.`)
+      }
+
+      const units = await tx<Array<{ id: number; stall_number: string; category_id: number }>>(
+        `SELECT su.id, su.stall_number, su.category_id FROM shop_units su
+         WHERE su.id = ? AND su.status IN ('available', 'reserved_for_direct_allotment') FOR UPDATE`,
+        [shopUnitId]
+      )
+      const unit = units[0]
+
+      if (!unit) throw new Error('This stall is no longer available.')
+      if (unit.category_id !== app.category_id) {
+        throw new Error('This stall does not belong to the application\'s own category.')
+      }
+
+      const aadhaarNumber = decryptAadhaar(app.aadhaar_ciphertext)
+      const allotteeName = app.organisation_name || app.representative_name
+
+      await tx(
+        `UPDATE direct_allotments SET status = 'cancelled', notes = 'Superseded by new direct allotment'
+         WHERE shop_unit_id = ? AND status = 'active'`,
+        [shopUnitId]
+      )
+
+      const directResult = await tx<{ insertId: number }>(
+        `INSERT INTO direct_allotments (
+           category_id, shop_unit_id, allottee_name, contact_person,
+           father_name, aadhaar_number, address, mobile_number, email, work_purpose,
+           payment_amount_paise, payment_status, application_id, application_number,
+           notes, status, allotted_by_user_id
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`,
+        [
+          app.category_id,
+          shopUnitId,
+          allotteeName,
+          app.representative_name,
+          app.father_name,
+          aadhaarNumber,
+          app.address,
+          app.mobile_number,
+          app.email,
+          app.work_purpose,
+          paymentAmountPaise,
+          directPaymentStatus,
+          app.id,
+          app.application_number,
+          notes,
+          session.userId
+        ]
+      )
+
+      await tx(`UPDATE shop_units SET status = ?, allotted_to_application_id = ? WHERE id = ?`, [
+        shopStatus,
+        app.id,
+        shopUnitId
+      ])
+
+      await tx(`UPDATE applications SET status = ? WHERE id = ?`, [appStatus, app.id])
+
+      if (isPaymentRequired) {
+        await tx(
+          `INSERT INTO payments (application_id, purpose, amount_paise, status)
+           VALUES (?, 'pay_now', ?, 'not_initiated')
+           ON DUPLICATE KEY UPDATE amount_paise = ?, status = IF(status = 'success', 'success', 'not_initiated')`,
+          [app.id, paymentAmountPaise, paymentAmountPaise]
+        )
+      }
+
+      return {
+        id: directResult.insertId,
+        stallNumber: unit.stall_number,
+        applicationId: app.id,
+        applicationNumber: app.application_number,
+        representativeName: app.representative_name,
+        mobileNumber: app.mobile_number,
+        email: app.email,
+        isPaymentRequired
+      }
+    })
+
+    await logAudit({
+      actorUserId: session.userId,
+      actorRoleKey: session.role.key,
+      action: 'direct_allotment.created',
+      module: 'allotment',
+      entityType: 'direct_allotment',
+      entityId: String(allotted.id),
+      newValue: {
+        shopUnitId,
+        stallNumber: allotted.stallNumber,
+        applicationNumber: allotted.applicationNumber,
+        linkedExistingApplication: true,
+        paymentAmountRupees,
+        sendNotification: sendNotificationToggle
+      }
+    })
+
+    // Same 'application' + id scoping as every other status-changing action
+    // on this application, so this shows up in its own Audit Trail the
+    // normal way.
+    await logAudit({
+      actorUserId: session.userId,
+      actorRoleKey: session.role.key,
+      action: 'direct_allotment.created',
+      module: 'allotment',
+      entityType: 'application',
+      entityId: String(allotted.applicationId),
+      previousValue: { status: 'approved' },
+      newValue: { status: allotted.isPaymentRequired ? 'payment_required' : 'allotted', stallNumber: allotted.stallNumber }
+    })
+
+    if (sendNotificationToggle) {
+      const destination = allotted.mobileNumber.startsWith('+') ? allotted.mobileNumber : `+91${allotted.mobileNumber}`
+      const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || '').replace(/\/+$/, '')
+      const payLink = baseUrl ? `${baseUrl}/status?appNo=${encodeURIComponent(allotted.applicationNumber)}` : ''
+      const letterLink = baseUrl ? `${baseUrl}/allotment-letter?appNo=${encodeURIComponent(allotted.applicationNumber)}` : ''
+
+      if (allotted.isPaymentRequired) {
+        sendNotification({
+          category: 'direct_allotment_payment',
+          destination,
+          userName: allotted.representativeName,
+          templateParams: [allotted.representativeName, allotted.applicationNumber, payLink],
+          applicationId: allotted.applicationId,
+          email: allotted.email
+        }).catch(err => {
+          console.error('[direct-allotments/link-existing] Payment notification send failure:', err)
+        })
+      } else {
+        sendNotification({
+          category: 'direct_allotment_confirmed',
+          destination,
+          userName: allotted.representativeName,
+          templateParams: [allotted.representativeName, allotted.applicationNumber, letterLink],
+          applicationId: allotted.applicationId,
+          email: allotted.email
+        }).catch(err => {
+          console.error('[direct-allotments/link-existing] Allotment status notification failure:', err)
+        })
+      }
+    }
+
+    return NextResponse.json(allotted, { status: 201 })
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : 'Unable to allot the stall.' }, { status: 409 })
+  }
+}
