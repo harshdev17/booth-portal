@@ -79,7 +79,13 @@ const QUICK_FILTERS: Array<{ key: string; label: string; statuses: string[] }> =
   { key: 'payment_required', label: 'Pending Allotment Payment', statuses: ['payment_required'] },
   { key: 'selected_for_auction', label: 'Select for Auction', statuses: ['selected_for_auction'] },
   { key: 'auction_fee_paid', label: 'Auction Fee Paid', statuses: ['auction_fee_paid'] },
-  { key: 'rejected', label: 'Rejected', statuses: ['rejected', 'not_selected', 'cancelled'] },
+
+  // Its own dedicated tab now (previously lumped into 'rejected' below),
+  // per explicit request, 2026-12-05 — a draw category's Approved
+  // application that wasn't selected is a distinct outcome from an
+  // application the admin actively rejected.
+  { key: 'not_selected', label: 'Not Selected', statuses: ['not_selected'] },
+  { key: 'rejected', label: 'Rejected', statuses: ['rejected', 'cancelled'] },
 
   // Added per explicit request (2026-10-28): the sidebar's per-category
   // count (admin/layout.tsx's getCachedCategoryCounts) counts every

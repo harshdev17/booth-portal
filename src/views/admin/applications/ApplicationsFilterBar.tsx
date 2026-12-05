@@ -15,6 +15,7 @@ const STATUS_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'under_review', label: 'Under Review' },
   { value: 'query_raised', label: 'Query Raised' },
   { value: 'selected', label: 'Approved / Allotted' },
+  { value: 'not_selected', label: 'Not Selected' },
   { value: 'rejected', label: 'Rejected' }
 ]
 
