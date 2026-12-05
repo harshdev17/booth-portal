@@ -119,7 +119,7 @@ export default async function PoliceDashboardPage({
   }
 
   const SORT_COLUMNS: Record<string, string> = {
-    stall: 'su.stall_number',
+    stall: 'CAST(su.stall_number AS UNSIGNED)',
     app_number: "COALESCE(a.application_number, da.application_number, CONCAT('STALL-', su.stall_number))",
     applicant: "COALESCE(a.representative_name, da.contact_person, da.allottee_name, 'Allotted Vendor')",
     category: 'c.name',
@@ -128,7 +128,7 @@ export default async function PoliceDashboardPage({
   }
   const activeSort = sortParam && SORT_COLUMNS[sortParam] ? sortParam : 'stall'
   const activeDir: 'asc' | 'desc' = dirParam === 'desc' ? 'desc' : 'asc'
-  const orderByClause = `${SORT_COLUMNS[activeSort]} ${activeDir === 'desc' ? 'DESC' : 'ASC'}, su.id DESC`
+  const orderByClause = `${SORT_COLUMNS[activeSort]} ${activeDir === 'desc' ? 'DESC' : 'ASC'}, su.stall_number ASC, su.id DESC`
 
   const allottedAppsRaw = await query<
     Array<PoliceAllottedItem & { aadhaar_ciphertext?: Buffer | null; direct_aadhaar_number?: string | null }>

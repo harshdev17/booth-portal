@@ -108,7 +108,7 @@ export async function GET(request: Request) {
          ) da_max ON da_max.max_id = da1.id
        ) da ON da.shop_unit_id = su.id
        WHERE ${whereClause}
-       ORDER BY su.stall_number ASC, su.id DESC`,
+       ORDER BY CAST(su.stall_number AS UNSIGNED) ASC, su.stall_number ASC, su.id DESC`,
       params
     )
 
