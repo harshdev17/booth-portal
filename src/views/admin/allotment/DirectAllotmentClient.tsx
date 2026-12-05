@@ -21,6 +21,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -92,6 +93,14 @@ export default function DirectAllotmentClient({
   const [appSearchResults, setAppSearchResults] = useState<ApprovedApplication[]>([])
   const [appSearching, setAppSearching] = useState(false)
   const [selectedApp, setSelectedApp] = useState<ApprovedApplication | null>(null)
+  // Stall category search is independent of the application's own category —
+  // a stall can belong to any direct-allotment category, including one with
+  // no applications of its own (confirmed live, 2026-12-05: stall 143 under
+  // "Brand Promotion 1" needed to go to an applicant whose own application
+  // was in the separate "Brand Promotion" category). Defaults to the
+  // selected application's own category so the common same-category case
+  // needs no extra click, but the admin can switch it.
+  const [existingStallCategoryId, setExistingStallCategoryId] = useState<number>(0)
   const [existingShopUnitId, setExistingShopUnitId] = useState('')
   const [existingPaymentAmountRupees, setExistingPaymentAmountRupees] = useState('0')
   const [existingNotes, setExistingNotes] = useState('')
@@ -99,16 +108,27 @@ export default function DirectAllotmentClient({
   const [existingSaving, setExistingSaving] = useState(false)
   const [existingError, setExistingError] = useState<string | null>(null)
   const [existingMessage, setExistingMessage] = useState<string | null>(null)
+  const [existingConfirmOpen, setExistingConfirmOpen] = useState(false)
 
   const existingAvailableStalls = useMemo(
-    () => (selectedApp ? stalls.filter(stall => stall.categoryId === selectedApp.categoryId) : []),
-    [stalls, selectedApp]
+    () => stalls.filter(stall => stall.categoryId === existingStallCategoryId),
+    [stalls, existingStallCategoryId]
   )
+
+  const existingSelectedStall = useMemo(
+    () => existingAvailableStalls.find(stall => String(stall.id) === existingShopUnitId) ?? null,
+    [existingAvailableStalls, existingShopUnitId]
+  )
+
+  const existingStallCategoryName = categories.find(c => c.id === existingStallCategoryId)?.name ?? ''
+
+  const existingCategoryChanging = Boolean(selectedApp && existingStallCategoryId && existingStallCategoryId !== selectedApp.categoryId)
 
   const searchApprovedApplications = async (q: string) => {
     setAppSearchQuery(q)
     setSelectedApp(null)
     setExistingShopUnitId('')
+    setExistingStallCategoryId(0)
 
     if (q.trim().length < 3) {
       setAppSearchResults([])
@@ -135,6 +155,13 @@ export default function DirectAllotmentClient({
     if (!selectedApp) return setExistingError('Please select an application.')
     if (!existingShopUnitId) return setExistingError('Please select an available stall.')
 
+    if (existingCategoryChanging && !existingConfirmOpen) {
+      setExistingConfirmOpen(true)
+
+      return
+    }
+
+    setExistingConfirmOpen(false)
     setExistingSaving(true)
 
     try {
@@ -146,7 +173,8 @@ export default function DirectAllotmentClient({
           shopUnitId: Number(existingShopUnitId),
           paymentAmountRupees: existingPaymentAmountRupees,
           notes: existingNotes,
-          sendNotification: existingSendNotification
+          sendNotification: existingSendNotification,
+          confirmCategoryChange: existingCategoryChanging
         })
       })
       const data = await response.json()
@@ -469,6 +497,8 @@ export default function DirectAllotmentClient({
                         onClick={() => {
                           setSelectedApp(result)
                           setAppSearchResults([])
+                          setExistingStallCategoryId(result.categoryId)
+                          setExistingShopUnitId('')
                         }}
                       >
                         <span className='font-mono font-medium'>{result.applicationNumber}</span>
@@ -497,6 +527,7 @@ export default function DirectAllotmentClient({
                       setSelectedApp(null)
                       setAppSearchQuery('')
                       setExistingShopUnitId('')
+                      setExistingStallCategoryId(0)
                     }}
                   >
                     Change
@@ -504,28 +535,56 @@ export default function DirectAllotmentClient({
                 </div>
               )}
 
-              <div className='grid gap-1.5'>
-                <Label>Available Booth/Stall (in {selectedApp?.categoryName ?? "the application's category"}) *</Label>
-                <select
-                  value={existingShopUnitId}
-                  onChange={e => setExistingShopUnitId(e.target.value)}
-                  className='h-10 rounded-md border border-input bg-background px-3 text-sm'
-                  disabled={!selectedApp}
-                >
-                  <option value=''>Select available stall</option>
-                  {existingAvailableStalls.map(stall => (
-                    <option key={stall.id} value={stall.id}>
-                      {stall.stallNumber} · {stall.shopType}
-                      {stall.direction ? ` · ${stall.direction}` : ''}
-                    </option>
-                  ))}
-                </select>
-                {selectedApp && existingAvailableStalls.length === 0 && (
-                  <p className='text-xs text-muted-foreground'>
-                    No available stalls under {selectedApp.categoryName}. Add stalls under this category in Inventory
-                    first.
-                  </p>
-                )}
+              <div className='grid gap-4 sm:grid-cols-2'>
+                <div className='grid gap-1.5'>
+                  <Label>Stall Category *</Label>
+                  <select
+                    value={existingStallCategoryId}
+                    onChange={e => {
+                      setExistingStallCategoryId(Number(e.target.value))
+                      setExistingShopUnitId('')
+                    }}
+                    className='h-10 rounded-md border border-input bg-background px-3 text-sm'
+                    disabled={!selectedApp}
+                  >
+                    <option value={0}>Select category</option>
+                    {categories.map(category => (
+                      <option key={category.id} value={category.id}>
+                        {category.name}
+                      </option>
+                    ))}
+                  </select>
+                  {existingCategoryChanging && (
+                    <p className='text-xs font-medium text-amber-700'>
+                      Different from the application&apos;s own category ({selectedApp?.categoryName}) — allotting here
+                      will move the application into {existingStallCategoryName}.
+                    </p>
+                  )}
+                </div>
+
+                <div className='grid gap-1.5'>
+                  <Label>Available Booth/Stall *</Label>
+                  <select
+                    value={existingShopUnitId}
+                    onChange={e => setExistingShopUnitId(e.target.value)}
+                    className='h-10 rounded-md border border-input bg-background px-3 text-sm'
+                    disabled={!selectedApp || !existingStallCategoryId}
+                  >
+                    <option value=''>Select available stall</option>
+                    {existingAvailableStalls.map(stall => (
+                      <option key={stall.id} value={stall.id}>
+                        {stall.stallNumber} · {stall.shopType}
+                        {stall.direction ? ` · ${stall.direction}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {selectedApp && existingStallCategoryId && existingAvailableStalls.length === 0 && (
+                    <p className='text-xs text-muted-foreground'>
+                      No available stalls under {existingStallCategoryName}. Add stalls under this category in
+                      Inventory first.
+                    </p>
+                  )}
+                </div>
               </div>
 
               <div className='grid gap-1.5'>
@@ -570,6 +629,28 @@ export default function DirectAllotmentClient({
               >
                 {existingSaving ? 'Processing Allotment…' : 'Allot Stall'}
               </Button>
+
+              <Dialog open={existingConfirmOpen} onOpenChange={setExistingConfirmOpen}>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Confirm category change</DialogTitle>
+                    <DialogDescription>
+                      Stall {existingSelectedStall?.stallNumber} belongs to <strong>{existingStallCategoryName}</strong>,
+                      but {selectedApp?.applicationNumber} is currently in{' '}
+                      <strong>{selectedApp?.categoryName}</strong>. Allotting this stall will move the application into{' '}
+                      <strong>{existingStallCategoryName}</strong> — this is recorded in the audit trail. Continue?
+                    </DialogDescription>
+                  </DialogHeader>
+                  <DialogFooter>
+                    <Button type='button' variant='outline' onClick={() => setExistingConfirmOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button type='button' onClick={allotExisting} disabled={existingSaving}>
+                      {existingSaving ? 'Processing Allotment…' : 'Confirm & Allot'}
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
             </CardContent>
           ) : (
           <CardContent className='space-y-4'>

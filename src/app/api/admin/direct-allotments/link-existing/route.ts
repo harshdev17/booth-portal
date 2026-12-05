@@ -19,12 +19,17 @@ import { decodeId } from '@/lib/security/opaque-id'
  * allotment would, without requiring a draw/Declare Result batch for a
  * single admin-decided booth.
  *
- * The stall's own category must match the application's own category (same
- * rule the existing "new allottee" form enforces by only listing a
- * category's own stalls) — deliberately no cross-category override here, to
- * avoid a repeat of the 2026-11-20 incident where a Declare Result sheet
- * allotted a Wooden Craft & Carpets applicant onto a Brand Promotion &
- * Corporate booth (.ai/CHANGELOG.md 2026-12-03).
+ * The stall's category and the application's own category are allowed to
+ * differ (confirmed live, 2026-12-05: a "Brand Promotion 1" stall needed to
+ * go to an applicant whose own application was in the separate "Brand
+ * Promotion" category — a purely administrative stall-only category with no
+ * applications of its own) — when they differ, the application's own
+ * `category_id` is updated to the stall's category as PART of this same
+ * allotment, exactly like `interchangeStalls()` already does for an
+ * interchange (the category travels with the applicant to wherever they
+ * end up). The frontend confirms this category change with the admin before
+ * calling this route, per explicit request, so the switch is never a silent
+ * side effect.
  */
 export async function POST(request: Request) {
   const session = await requirePermission('allotment:perform')
@@ -36,6 +41,7 @@ export async function POST(request: Request) {
   const paymentAmountRupees = Math.max(0, Math.round(Number(body?.paymentAmountRupees || 0)))
   const notes = typeof body?.notes === 'string' ? body.notes.trim() || null : null
   const sendNotificationToggle = body?.sendNotification !== false
+  const confirmCategoryChange = body?.confirmCategoryChange === true
 
   if (applicationId === null) {
     return NextResponse.json({ error: 'Please select an application.' }, { status: 400 })
@@ -88,8 +94,16 @@ export async function POST(request: Request) {
       const unit = units[0]
 
       if (!unit) throw new Error('This stall is no longer available.')
-      if (unit.category_id !== app.category_id) {
-        throw new Error('This stall does not belong to the application\'s own category.')
+
+      const categoryChanging = unit.category_id !== app.category_id
+
+      // The admin confirms this category switch in a popup before this route
+      // is ever called (per explicit request, 2026-12-05) — confirmCategoryChange
+      // must be sent back exactly when it's actually needed, so a stale/
+      // replayed request without it can never silently move an application's
+      // category.
+      if (categoryChanging && !confirmCategoryChange) {
+        throw new Error('This stall belongs to a different category than the application — confirmation required.')
       }
 
       const aadhaarNumber = decryptAadhaar(app.aadhaar_ciphertext)
@@ -109,7 +123,7 @@ export async function POST(request: Request) {
            notes, status, allotted_by_user_id
          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`,
         [
-          app.category_id,
+          unit.category_id,
           shopUnitId,
           allotteeName,
           app.representative_name,
@@ -134,7 +148,9 @@ export async function POST(request: Request) {
         shopUnitId
       ])
 
-      await tx(`UPDATE applications SET status = ? WHERE id = ?`, [appStatus, app.id])
+      // The applicant's category travels with them to wherever they end up —
+      // same rule interchangeStalls() already applies for an interchange.
+      await tx(`UPDATE applications SET status = ?, category_id = ? WHERE id = ?`, [appStatus, unit.category_id, app.id])
 
       if (isPaymentRequired) {
         await tx(
@@ -153,7 +169,10 @@ export async function POST(request: Request) {
         representativeName: app.representative_name,
         mobileNumber: app.mobile_number,
         email: app.email,
-        isPaymentRequired
+        isPaymentRequired,
+        categoryChanging,
+        previousCategoryId: app.category_id,
+        newCategoryId: unit.category_id
       }
     })
 
@@ -170,7 +189,10 @@ export async function POST(request: Request) {
         applicationNumber: allotted.applicationNumber,
         linkedExistingApplication: true,
         paymentAmountRupees,
-        sendNotification: sendNotificationToggle
+        sendNotification: sendNotificationToggle,
+        ...(allotted.categoryChanging
+          ? { previousCategoryId: allotted.previousCategoryId, newCategoryId: allotted.newCategoryId }
+          : {})
       }
     })
 
@@ -184,8 +206,12 @@ export async function POST(request: Request) {
       module: 'allotment',
       entityType: 'application',
       entityId: String(allotted.applicationId),
-      previousValue: { status: 'approved' },
-      newValue: { status: allotted.isPaymentRequired ? 'payment_required' : 'allotted', stallNumber: allotted.stallNumber }
+      previousValue: { status: 'approved', ...(allotted.categoryChanging ? { categoryId: allotted.previousCategoryId } : {}) },
+      newValue: {
+        status: allotted.isPaymentRequired ? 'payment_required' : 'allotted',
+        stallNumber: allotted.stallNumber,
+        ...(allotted.categoryChanging ? { categoryId: allotted.newCategoryId } : {})
+      }
     })
 
     if (sendNotificationToggle) {
