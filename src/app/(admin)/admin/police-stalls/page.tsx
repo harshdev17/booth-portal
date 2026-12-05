@@ -34,6 +34,7 @@ export default async function AdminPoliceStallsPage({
   // Pending payment applications (status = 'payment_required' or su.status = 'reserved' or da.payment_status = 'pending')
   // are strictly excluded until payment is confirmed.
   const conditions: string[] = [
+    'c.external_apply_url IS NULL',
     'su.stall_number IS NOT NULL',
     "su.status = 'allotted'",
     "(a.id IS NULL OR a.status = 'allotted')",
@@ -78,7 +79,7 @@ export default async function AdminPoliceStallsPage({
       params
     ),
     query<Array<{ id: number; name: string; slug: string; is_direct_allotment: number }>>(
-      `SELECT id, name, slug, is_direct_allotment FROM categories WHERE status != 'archived' ORDER BY is_direct_allotment ASC, display_order ASC`
+      `SELECT id, name, slug, is_direct_allotment FROM categories WHERE status != 'archived' AND external_apply_url IS NULL ORDER BY is_direct_allotment ASC, display_order ASC`
     ),
     query<Array<{ count: number }>>(
       `SELECT COUNT(DISTINCT su.id) AS count

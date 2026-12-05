@@ -47,6 +47,7 @@ export async function GET(request: Request) {
     const category = searchParams.get('category')?.trim() || ''
 
     const conditions: string[] = [
+      'c.external_apply_url IS NULL',
       'su.stall_number IS NOT NULL',
       "su.status = 'allotted'",
       "(a.id IS NULL OR a.status = 'allotted')",

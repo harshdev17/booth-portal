@@ -37,6 +37,7 @@ export default async function PoliceDashboardPage({
   // Pending payment applications (status = 'payment_required' or su.status = 'reserved' or da.payment_status = 'pending')
   // are strictly excluded until payment is confirmed.
   const conditions: string[] = [
+    'c.external_apply_url IS NULL',
     'su.stall_number IS NOT NULL',
     "su.status = 'allotted'",
     "(a.id IS NULL OR a.status = 'allotted')",
@@ -81,11 +82,12 @@ export default async function PoliceDashboardPage({
       params
     ),
     query<Array<{ id: number; name: string; slug: string; is_direct_allotment: number }>>(
-      `SELECT id, name, slug, is_direct_allotment FROM categories WHERE status != 'archived' ORDER BY is_direct_allotment ASC, display_order ASC`
+      `SELECT id, name, slug, is_direct_allotment FROM categories WHERE status != 'archived' AND external_apply_url IS NULL ORDER BY is_direct_allotment ASC, display_order ASC`
     ),
     query<Array<{ count: number }>>(
       `SELECT COUNT(DISTINCT su.id) AS count
        FROM shop_units su
+       JOIN categories c ON c.id = su.category_id
        LEFT JOIN applications a ON a.id = su.allotted_to_application_id
        LEFT JOIN (
          SELECT da1.*
@@ -97,7 +99,8 @@ export default async function PoliceDashboardPage({
            GROUP BY shop_unit_id
          ) da_max ON da_max.max_id = da1.id
        ) da ON da.shop_unit_id = su.id
-       WHERE su.stall_number IS NOT NULL
+       WHERE c.external_apply_url IS NULL
+         AND su.stall_number IS NOT NULL
          AND su.status = 'allotted'
          AND (a.id IS NULL OR a.status = 'allotted')
          AND (da.id IS NULL OR da.payment_status IS NULL OR da.payment_status IN ('paid', 'success', 'exempt', 'not_required'))
