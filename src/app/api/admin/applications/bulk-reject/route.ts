@@ -62,14 +62,14 @@ export async function POST(request: Request) {
         continue
       }
 
-      if (!['under_review', 'payment_success', 'query_raised', 'approved'].includes(current.status)) {
+      if (!['under_review', 'payment_success', 'query_raised', 'approved', 'not_selected'].includes(current.status)) {
         skipped.push({ applicationId, reason: `Status is "${current.status}", not decidable from here.` })
         continue
       }
 
       // eslint-disable-next-line no-await-in-loop
       await query(
-        `UPDATE applications SET status = 'rejected' WHERE id = ? AND status IN ('under_review', 'payment_success', 'query_raised', 'approved')`,
+        `UPDATE applications SET status = 'rejected' WHERE id = ? AND status IN ('under_review', 'payment_success', 'query_raised', 'approved', 'not_selected')`,
         [applicationId]
       )
 

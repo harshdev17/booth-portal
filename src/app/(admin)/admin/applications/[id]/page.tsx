@@ -609,30 +609,33 @@ const ApplicationDetailPage = async ({
   // 'rejected' is included so a mistaken rejection can be reversed by
   // approving — deliberate "undo" path, same every-gate-still-applies rule
   // as a normal approval (every required document must still be verified).
+  // 'not_selected' (a draw category's Approved application that wasn't
+  // picked) is included the same way, per explicit request (2026-12-05) —
+  // re-approving re-admits it into the next draw/Declare Result round.
   const canApprove =
-    (isReviewStage || app.status === 'rejected') &&
+    (isReviewStage || app.status === 'rejected' || app.status === 'not_selected') &&
     !!permissions?.has('application:approve') &&
     !!approvalChecklist?.allDocumentsVerified
 
   // 'approved' is included so a mistaken approval can be reversed by
   // rejecting — same "undo" symmetry as approve now allowing 'rejected'.
   const canReject =
-    (isReviewStage || app.status === 'query_raised' || app.status === 'approved') &&
+    (isReviewStage || app.status === 'query_raised' || app.status === 'approved' || app.status === 'not_selected') &&
     !!permissions?.has('application:reject')
 
   const approveDisabledReason = canApprove
     ? undefined
     : !permissions?.has('application:approve')
       ? 'You do not have permission to approve applications.'
-      : !isReviewStage && app.status !== 'rejected'
-        ? `Approve is only available while the application is under review, or was rejected by mistake (current status: ${statusCfg.label}).`
+      : !isReviewStage && app.status !== 'rejected' && app.status !== 'not_selected'
+        ? `Approve is only available while the application is under review, or was rejected/not selected by mistake (current status: ${statusCfg.label}).`
         : 'Every required document must be verified before this application can be approved.'
 
   const rejectDisabledReason = canReject
     ? undefined
     : !permissions?.has('application:reject')
       ? 'You do not have permission to reject applications.'
-      : `Reject is only available while the application is under review, has a query raised, or was approved by mistake (current status: ${statusCfg.label}).`
+      : `Reject is only available while the application is under review, has a query raised, or was approved/not selected by mistake (current status: ${statusCfg.label}).`
 
   // Plain undo — puts a mistakenly approved/rejected application back to
   // Under Review without re-deciding it the other way, per explicit

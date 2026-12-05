@@ -54,7 +54,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // is a deliberate "undo a wrong rejection" path, not an open loophole:
     // every other gate below (all documents verified, live permission
     // check) still applies exactly as for a normal under_review approval.
-    if (!['under_review', 'payment_success', 'rejected'].includes(checklist.status)) {
+    // 'not_selected' (a draw category's Approved application that wasn't
+    // picked) is included the same way, per explicit request (2026-12-05):
+    // re-approving one re-admits it into the next draw/Declare Result round.
+    if (!['under_review', 'payment_success', 'rejected', 'not_selected'].includes(checklist.status)) {
       return NextResponse.json(
         { error: `This application is "${checklist.status}" — it cannot be approved from here.` },
         { status: 409 }
@@ -83,7 +86,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       )
     }
 
-    await query(`UPDATE applications SET status = 'approved' WHERE id = ? AND status IN ('under_review', 'payment_success', 'rejected')`, [applicationId])
+    await query(
+      `UPDATE applications SET status = 'approved' WHERE id = ? AND status IN ('under_review', 'payment_success', 'rejected', 'not_selected')`,
+      [applicationId]
+    )
 
     // Email/WhatsApp notification on approval disabled per explicit request
     // (2026-11-11) — do not re-enable this call without asking first. The

@@ -60,7 +60,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     // 'approved' is included so a mistaken approval can be reversed by
     // rejecting — same "undo" symmetry as approve allowing 'rejected'.
-    if (!['under_review', 'payment_success', 'query_raised', 'approved'].includes(current.status)) {
+    // 'not_selected' (a draw category's Approved application that wasn't
+    // picked) is included the same way, per explicit request (2026-12-05).
+    if (!['under_review', 'payment_success', 'query_raised', 'approved', 'not_selected'].includes(current.status)) {
       return NextResponse.json(
         { error: `This application is "${current.status}" — it cannot be rejected from here.` },
         { status: 409 }
@@ -68,7 +70,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     await query(
-      `UPDATE applications SET status = 'rejected' WHERE id = ? AND status IN ('under_review', 'payment_success', 'query_raised', 'approved')`,
+      `UPDATE applications SET status = 'rejected' WHERE id = ? AND status IN ('under_review', 'payment_success', 'query_raised', 'approved', 'not_selected')`,
       [applicationId]
     )
 

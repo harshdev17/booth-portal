@@ -57,7 +57,7 @@ export async function POST(request: Request) {
         continue
       }
 
-      if (!['under_review', 'payment_success', 'rejected'].includes(checklist.status)) {
+      if (!['under_review', 'payment_success', 'rejected', 'not_selected'].includes(checklist.status)) {
         skipped.push({ applicationId, reason: `Status is "${checklist.status}", not Under Review.` })
         continue
       }
@@ -82,7 +82,10 @@ export async function POST(request: Request) {
       }
 
        
-      await query(`UPDATE applications SET status = 'approved' WHERE id = ? AND status IN ('under_review', 'payment_success', 'rejected')`, [applicationId])
+      await query(
+        `UPDATE applications SET status = 'approved' WHERE id = ? AND status IN ('under_review', 'payment_success', 'rejected', 'not_selected')`,
+        [applicationId]
+      )
 
       // Email/WhatsApp notification on approval disabled per explicit
       // request (2026-11-11) — do not re-enable this call without asking

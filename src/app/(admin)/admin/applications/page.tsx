@@ -541,14 +541,18 @@ const ApplicationsAdminPage = async ({
               const encodedId = encodeId(app.id)
 
               const canApprove =
-                (app.status === 'under_review' || app.status === 'payment_success' || app.status === 'rejected') &&
+                (app.status === 'under_review' ||
+                  app.status === 'payment_success' ||
+                  app.status === 'rejected' ||
+                  app.status === 'not_selected') &&
                 !!permissions?.has('application:approve')
 
               const canReject =
                 (app.status === 'under_review' ||
                   app.status === 'payment_success' ||
                   app.status === 'query_raised' ||
-                  app.status === 'approved') &&
+                  app.status === 'approved' ||
+                  app.status === 'not_selected') &&
                 !!permissions?.has('application:reject')
 
               // Matches queryApplicationAction's own eligibility check
