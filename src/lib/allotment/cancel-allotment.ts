@@ -143,7 +143,7 @@ export async function cancelStallAllotment(params: CancelAllotmentParams): Promi
     // Free the booth/stall unit so it is immediately Available for re-allocation
     await tx(
       `UPDATE shop_units
-       SET status = 'available', allotted_to_application_id = NULL, updated_at = NOW()
+       SET status = 'available', allotted_to_application_id = NULL, emd_amount_paise = NULL, updated_at = NOW()
        WHERE id = ?`,
       [unitRow.id]
     )
