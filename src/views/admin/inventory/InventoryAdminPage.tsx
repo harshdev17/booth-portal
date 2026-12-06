@@ -189,6 +189,8 @@ export default async function InventoryAdminPage() {
                 -- da_cancelled is matched purely by shop_unit_id with no
                 -- time bound.
                 (da_cancelled.id IS NOT NULL AND
+                  da.id IS NULL AND
+                  su.status NOT IN ('available', 'allotted', 'reserved') AND
                   (latest_cancel_audit.cancelled_at IS NULL OR su.updated_at <= latest_cancel_audit.cancelled_at))
               )) AS is_cancelled,
               da_cancelled.notes AS cancel_reason,
