@@ -93,14 +93,37 @@ export async function POST(request: Request) {
         throw new Error(`This application is "${app.status}" — only an Approved or Auction Fee Paid application can be allotted a stall here.`)
       }
 
-      const units = await tx<Array<{ id: number; stall_number: string; category_id: number }>>(
-        `SELECT su.id, su.stall_number, su.category_id FROM shop_units su
+      const units = await tx<
+        Array<{
+          id: number
+          stall_number: string
+          category_id: number
+          emd_amount_paise: number | null
+          allotment_amount_paise: number | null
+        }>
+      >(
+        `SELECT su.id, su.stall_number, su.category_id, su.emd_amount_paise, c.allotment_amount_paise
+         FROM shop_units su
+         JOIN categories c ON c.id = su.category_id
          WHERE su.id = ? AND su.status IN ('available', 'reserved_for_direct_allotment') FOR UPDATE`,
         [shopUnitId]
       )
       const unit = units[0]
 
       if (!unit) throw new Error('This stall is no longer available.')
+
+      const effectivePaymentAmountPaise =
+        paymentAmountPaise > 0
+          ? paymentAmountPaise
+          : unit.emd_amount_paise && unit.emd_amount_paise > 0
+            ? unit.emd_amount_paise
+            : unit.allotment_amount_paise && unit.allotment_amount_paise > 0
+              ? unit.allotment_amount_paise
+              : 0
+      const effectiveIsPaymentRequired = effectivePaymentAmountPaise > 0
+      const effectiveAppStatus = effectiveIsPaymentRequired ? 'payment_required' : 'allotted'
+      const effectiveShopStatus = effectiveIsPaymentRequired ? 'reserved' : 'allotted'
+      const effectiveDirectPaymentStatus = effectiveIsPaymentRequired ? 'pending' : 'not_required'
 
       const categoryChanging = unit.category_id !== app.category_id
 
