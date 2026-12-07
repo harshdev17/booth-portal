@@ -2,6 +2,30 @@
 
 All notable changes to this portal will be documented in this file.
 
+## v1.9.0 (2026-12-06)
+
+### Added
+- **Mela Ground & Jyotisar SARAS Payment Deadline Control (`src/views/admin/mela-ground-applications/CategoryPaymentDeadlineBar.tsx`, `src/app/api/admin/categories/[id]/payment-deadline/route.ts`)**:
+  - Added inline **Fee Payment Last Date** (`datetime-local` + Save / Clear) directly on `/admin/mela-ground-applications` and `/admin/jyotisar-saras-applications`.
+- **Police Dashboard Column Sorting (`src/app/police/dashboard/page.tsx`, `src/views/police/PoliceAllottedStallsView.tsx`)**:
+  - Added clickable Ascending/Descending sorting on `Booth / Stall` (numeric `CAST(stall_number AS UNSIGNED)`), `App Number`, `Allottee / Representative`, `Category`, `Address & Police Station`, and `Status`.
+- **Mark as Paid — Payment Date (`src/views/admin/applications/ApplicationAllotmentPaymentTab.tsx`, `src/app/api/admin/applications/[id]/mark-paid/route.ts`)**:
+  - Added **Payment Date** picker to the Cash / Offline Mark as Paid dialog, and fixed `payments` insert to use `razorpay_order_id` and `status = 'success'`.
+
+### Fixed
+- **Stale "Cancelled" Badge After Stall Interchange / Re-Allotment (`src/views/admin/inventory/InventoryAdminPage.tsx`)**:
+  - Restricted `da_cancelled` fallback so stalls with `da.id IS NOT NULL` or `su.status IN ('available', 'allotted', 'reserved')` never display a stale `Cancelled` badge.
+- **Reset Custom `emd_amount_paise` on Cancellation (`src/lib/allotment/cancel-allotment.ts`)**:
+  - Cleared `emd_amount_paise = NULL` in `cancelStallAllotment()` so released stalls fall back to their current category fee instead of retaining a previous allotment's custom amount.
+- **Direct Allotment Category Fee Fallback & `auction_fee_paid` Support (`src/app/api/admin/direct-allotments/link-existing/route.ts`, `src/app/api/admin/applications/search-approved/route.ts`)**:
+  - Allowed `auction_fee_paid` applications in Existing Application search & link, and fell back to `emd_amount_paise` / `categories.allotment_amount_paise` when `paymentAmountRupees` is `0`/blank.
+- **Approve/Reject for `selected_for_auction` (`src/app/(admin)/admin/applications/[id]/page.tsx`)**:
+  - Re-enabled **Approve** and **Reject** actions for applications in `selected_for_auction` status.
+- **Inventory CSV Export & Police View Cleanup (`src/views/admin/inventory/InventoryTable.tsx`, `src/views/police/PoliceAllottedStallsView.tsx`, `src/app/police/applications/[id]/page.tsx`, `src/app/(admin)/admin/police-stalls/page.tsx`, `src/app/api/police/export/route.ts`)**:
+  - Added `Application Number` column to Inventory CSV export.
+  - Excluded external-apply categories (Mela Ground, Jyotisar SARAS) from Allotted Applications, Police Dashboard, and Police CSV Export, and enforced numeric stall sorting.
+  - Renamed `Full Dossier` button to `View`, removed `Print Dossier`, and replaced `Police Security Dossier` label with `Application Number`.
+
 ## v1.8.0 (2026-12-05)
 
 ### Added
