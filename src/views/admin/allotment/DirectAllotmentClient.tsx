@@ -25,8 +25,15 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { resolveAllotmentAmountPaise } from '@/lib/applications/category-amount'
 
-type Category = { id: number; name: string }
+type Category = {
+  id: number
+  name: string
+  allotment_amount_paise: number | null
+  allotment_amount_single_paise: number | null
+  allotment_amount_double_paise: number | null
+}
 type Stall = { id: number; categoryId: number; stallNumber: string; shopType: string; direction: string | null }
 type ApprovedApplication = {
   id: string
@@ -83,6 +90,24 @@ export default function DirectAllotmentClient({
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const availableStalls = useMemo(() => stalls.filter(stall => stall.categoryId === categoryId), [stalls, categoryId])
+
+  // Prefills "Stall Amount" from the category's own configured allotment
+  // fee the moment a stall is picked, instead of always starting at '0' —
+  // per explicit report (2026-12-07): a direct allotment kept going through
+  // as free because '0' was the silent default and nothing prompted the
+  // admin to notice/change it (stall 137, Special Art and Craft — category
+  // default ₹50,000, allotted at ₹0 with no payment ever collected). The
+  // field stays editable, so a genuinely free category is still just a
+  // manual clear to 0 away — this only removes the SILENT part.
+  const defaultFeeRupeesFor = (catId: number, shopType: string | undefined): string => {
+    const category = categories.find(c => c.id === catId)
+
+    if (!category) return '0'
+
+    const amountPaise = resolveAllotmentAmountPaise(category, shopType === 'double' ? 'double' : 'single')
+
+    return amountPaise && amountPaise > 0 ? String(amountPaise / 100) : '0'
+  }
 
   // 'new' = always-existing manual-entry flow (brand-new allottee record).
   // 'existing' = pick an application already 'approved' through the normal
@@ -206,7 +231,10 @@ export default function DirectAllotmentClient({
     })
     const data = await response.json()
     if (!response.ok) return setError(data.error ?? 'Could not create category.')
-    setCategories(current => [...current, { id: data.id, name: data.name }])
+    setCategories(current => [
+      ...current,
+      { id: data.id, name: data.name, allotment_amount_paise: null, allotment_amount_single_paise: null, allotment_amount_double_paise: null }
+    ])
     setCategoryId(data.id)
     setCategoryName('')
     setMessage('Category created. Now add its stalls from Inventory, then return here to allot them.')
@@ -566,7 +594,16 @@ export default function DirectAllotmentClient({
                   <Label>Available Booth/Stall *</Label>
                   <select
                     value={existingShopUnitId}
-                    onChange={e => setExistingShopUnitId(e.target.value)}
+                    onChange={e => {
+                      const shopUnitId = e.target.value
+                      const stall = existingAvailableStalls.find(s => String(s.id) === shopUnitId)
+
+                      setExistingShopUnitId(shopUnitId)
+
+                      if (stall) {
+                        setExistingPaymentAmountRupees(defaultFeeRupeesFor(existingStallCategoryId, stall.shopType))
+                      }
+                    }}
                     className='h-10 rounded-md border border-input bg-background px-3 text-sm'
                     disabled={!selectedApp || !existingStallCategoryId}
                   >
@@ -679,7 +716,16 @@ export default function DirectAllotmentClient({
                 <Label>Available Booth/Stall *</Label>
                 <select
                   value={form.shopUnitId}
-                  onChange={e => setForm(current => ({ ...current, shopUnitId: e.target.value }))}
+                  onChange={e => {
+                    const shopUnitId = e.target.value
+                    const stall = availableStalls.find(s => String(s.id) === shopUnitId)
+
+                    setForm(current => ({
+                      ...current,
+                      shopUnitId,
+                      paymentAmountRupees: stall ? defaultFeeRupeesFor(categoryId, stall.shopType) : current.paymentAmountRupees
+                    }))
+                  }}
                   className='h-10 rounded-md border border-input bg-background px-3 text-sm'
                   disabled={!categoryId}
                 >
