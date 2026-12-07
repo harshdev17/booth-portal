@@ -115,6 +115,7 @@ export type ShopUnitRowData = {
   allotteeAadhaarLast4?: string | null
   allotteeWorkPurpose?: string | null
   allotteeState?: string | null
+  allotteeDistrict?: string | null
 
   /** Category-specific "describe your work/product" value — same as the allotment letter shows, see category-work-description.ts. */
   allotteeWorkCategory?: string | null
@@ -1743,6 +1744,7 @@ const InventoryTable = ({
       'Email',
       'Address',
       'State',
+      'District',
       'Aadhaar (Last 4)',
       'Work Purpose',
       'Work Category'
@@ -1784,6 +1786,7 @@ const InventoryTable = ({
         row.allotteeEmail ?? '',
         row.allotteeAddress ?? '',
         row.allotteeState ?? '',
+        row.allotteeDistrict ?? '',
         row.allotteeAadhaarLast4 ?? '',
         row.allotteeWorkPurpose ?? '',
         row.allotteeWorkCategory ?? ''

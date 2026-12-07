@@ -60,6 +60,7 @@ type ShopUnitRow = {
   allottee_aadhaar_last4: string | null
   allottee_work_purpose: string | null
   allottee_state: string | null
+  allottee_district: string | null
 }
 
 type InventoryLogRow = {
@@ -153,6 +154,7 @@ export default async function InventoryAdminPage() {
               COALESCE(a.aadhaar_last4, RIGHT(da.aadhaar_number, 4)) AS allottee_aadhaar_last4,
               COALESCE(a.work_purpose, da.work_purpose) AS allottee_work_purpose,
               a.state AS allottee_state,
+              a.district AS allottee_district,
               -- Whether THIS stall was actually allotted via the Direct
               -- Allotment flow — driven solely by a real direct_allotments
               -- row, never by categories.is_direct_allotment (that flag only
@@ -396,6 +398,7 @@ export default async function InventoryAdminPage() {
     allotteeAadhaarLast4: row.allottee_aadhaar_last4,
     allotteeWorkPurpose: row.allottee_work_purpose,
     allotteeState: row.allottee_state,
+    allotteeDistrict: row.allottee_district,
     allotteeWorkCategory:
       (row.application_id !== null ? categoryWorkDescriptions.get(row.application_id) : null) || row.allottee_work_purpose
   }))
