@@ -932,7 +932,13 @@ const InventoryTable = ({
           : row.status !== 'allotted' || row.isDirectAllotment || row.isCancelled)
       )
         return false
-      if (stallCategoryTab === 'direct' && (!row.isDirectAllotment || row.isCancelled || row.status === 'cancelled')) return false
+      // Only an already-PAID/confirmed direct allotment shows here — one
+      // still awaiting payment (status 'reserved') stays exclusively under
+      // "Reserved for Payment" until it's actually paid and flips to
+      // 'allotted', per explicit request (2026-12-07): "direct allotmnet mai
+      // paid ya allote hi aaye, pending payment wale na show kare, agar
+      // allotment ho jaaye to isme show hone lage ga".
+      if (stallCategoryTab === 'direct' && (!row.isDirectAllotment || row.isCancelled || row.status !== 'allotted')) return false
       if (stallCategoryTab === 'public' && (row.isDirectAllotment || row.isCancelled || row.status === 'cancelled')) return false
     }
 
@@ -1065,7 +1071,9 @@ const InventoryTable = ({
     const reservedKdb = sumBooths(base.filter(r => r.status === 'reserved_for_kdb' && !r.isCancelled))
     const reservedGeneral = sumBooths(base.filter(r => r.status === 'reserved_general' && !r.isCancelled))
     const allotted = sumBooths(base.filter(r => r.status === 'allotted' && !r.isDirectAllotment && !r.isCancelled))
-    const direct = sumBooths(base.filter(r => Boolean(r.isDirectAllotment) && !r.isCancelled && r.status !== 'cancelled'))
+    // Paid/confirmed only — a direct allotment still awaiting payment stays
+    // under "Reserved for Payment" only, per explicit request (2026-12-07).
+    const direct = sumBooths(base.filter(r => Boolean(r.isDirectAllotment) && !r.isCancelled && r.status === 'allotted'))
     const nonPublicStatuses: ShopUnitRowData['status'][] = ['cancelled', 'reserved_for_kdb', 'reserved_general']
     const publicStalls = sumBooths(base.filter(r => !r.isDirectAllotment && !r.isCancelled && !nonPublicStatuses.includes(r.status)))
     const cancelled = sumBooths(base.filter(r => Boolean(r.isCancelled) || r.status === 'cancelled'))
@@ -1105,7 +1113,7 @@ const InventoryTable = ({
     return {
       total: sumBooths(base),
       available: sumBooths(base.filter(r => r.status === 'available' && !r.isCancelled)),
-      direct: sumBooths(base.filter(r => Boolean(r.isDirectAllotment) && !r.isCancelled)),
+      direct: sumBooths(base.filter(r => Boolean(r.isDirectAllotment) && !r.isCancelled && r.status === 'allotted')),
       reserved: sumBooths(base.filter(r => r.status === 'reserved' && !r.isCancelled)),
       feesPaid: sumBooths(base.filter(r => r.paymentStatus === 'success' || r.paymentStatus === 'paid'))
     }
