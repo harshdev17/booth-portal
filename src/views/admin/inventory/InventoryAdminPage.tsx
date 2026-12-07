@@ -160,16 +160,38 @@ export default async function InventoryAdminPage() {
               -- here mislabeled every one of its auction-declared stalls as
               -- "Direct Allotment").
               (da.id IS NOT NULL) AS is_direct_allotment,
-              COALESCE(p.status, da.payment_status) AS payment_status,
-              COALESCE(p.amount_paise, da.payment_amount_paise, su.emd_amount_paise, c.allotment_amount_paise) AS payment_amount_paise,
+              -- For a direct allotment, direct_allotments.payment_status is
+              -- the authoritative record of what THIS allotment actually
+              -- requires — da.payment_status must come first, not p.status.
+              -- A payments row for this application can be a stale leftover
+              -- from an EARLIER, since-cancelled allotment (e.g. a draw
+              -- allotment's pay_now order that was never cleared before the
+              -- stall was re-allotted directly as free) — trusting p.status
+              -- over da's own 'not_required' falsely showed a zero-fee free
+              -- direct allotment as "Overdue" (confirmed live, 2026-12-07,
+              -- stall 143 / IGM-2026-983380: a stale pay_now row from its
+              -- original, cancelled stall-440 draw allotment was still
+              -- sitting there with an invalid status, masking the correct
+              -- not_required direct allotment underneath).
+              COALESCE(da.payment_status, p.status) AS payment_status,
+              COALESCE(da.payment_amount_paise, p.amount_paise, su.emd_amount_paise, c.allotment_amount_paise) AS payment_amount_paise,
 
               -- Completion date of a successful pay_now/auction_final
               -- payment — updated_at (not created_at), since created_at is
               -- when the Razorpay order was first created, not when it was
               -- actually confirmed paid. direct_allotments has no separate
               -- payment-recorded timestamp of its own, so it falls back to
-              -- the direct_allotments row's own allotted_at.
-              CASE WHEN p.status IN ('paid', 'success') THEN p.updated_at ELSE da.allotted_at END AS payment_date,
+              -- the direct_allotments row's own allotted_at. A direct
+              -- allotment (da.id IS NOT NULL) never reads p.status here
+              -- either, same reasoning as payment_status above — a stale
+              -- leftover payments row from an earlier cancelled allotment
+              -- must not be treated as proof of a successful payment for the
+              -- CURRENT direct allotment.
+              CASE
+                WHEN da.id IS NOT NULL THEN da.allotted_at
+                WHEN p.status IN ('paid', 'success') THEN p.updated_at
+                ELSE NULL
+              END AS payment_date,
 
               -- Per-purpose latest payment amounts for the CSV export's
               -- category-specific columns — independent of payment_amount_paise
@@ -218,8 +240,13 @@ export default async function InventoryAdminPage() {
                 -- now also excluded regardless of its stored payment_status
                 -- string (confirmed live, 2026-12-02, stall 750 /
                 -- IGM-2026-523661, payment_status stored as '').
-                AND COALESCE(p.status, da.payment_status) NOT IN ('paid', 'success', 'exempt', 'not_required')
-                AND NOT (p.status IS NULL AND da.payment_status IS NOT NULL AND COALESCE(da.payment_amount_paise, 0) = 0)
+                -- Same da-first precedence as payment_status above — a
+                -- direct allotment's own payment_status is authoritative
+                -- over any stale leftover payments row from an earlier,
+                -- since-cancelled allotment of the same application
+                -- (confirmed live, 2026-12-07, stall 143 / IGM-2026-983380).
+                AND COALESCE(da.payment_status, p.status) NOT IN ('paid', 'success', 'exempt', 'not_required')
+                AND NOT (da.payment_status IS NULL AND p.status IS NULL AND COALESCE(da.payment_amount_paise, 0) = 0)
               ) AS is_payment_overdue,
               su.created_at
        FROM shop_units su
