@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 
+import { validateMelaGroundBoothNumberInput } from '@/lib/allotment/mela-ground-booth-numbers'
 import { logAudit } from '@/lib/audit/log'
 import { query, withTransaction } from '@/lib/db/client'
 import { requirePermission } from '@/lib/rbac/authorize'
@@ -53,6 +54,12 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const mobileNumber = typeof body?.mobileNumber === 'string' ? body.mobileNumber.replace(/\D/g, '') : ''
     const email = typeof body?.email === 'string' ? body.email.trim() : ''
 
+    // Optional — present only when the admin is also assigning/changing the
+    // physical booth number (1-75, "MG-<n>") from the Edit dialog, per
+    // explicit request (2026-12-08). Blank/absent leaves the booth number
+    // untouched.
+    const boothNumberRaw = typeof body?.boothNumber === 'string' ? body.boothNumber.trim() : ''
+
     if (!APPLICATION_NUMBER_PATTERN.test(applicationNumber)) {
       return NextResponse.json({ error: 'Application Number must look like e.g. IGM-2026-123456 or IGM-2026-MG-0004.' }, { status: 400 })
     }
@@ -78,13 +85,51 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       return NextResponse.json({ error: `Application Number "${applicationNumber}" is already in use — pick a different number.` }, { status: 409 })
     }
 
-    await query(`UPDATE applications SET application_number = ?, representative_name = ?, mobile_number = ?, email = ? WHERE id = ?`, [
-      applicationNumber,
-      representativeName,
-      mobileNumber,
-      email,
-      applicationId
-    ])
+    let boothStallNumber: string | null = null
+    let boothShopUnitId: number | null = null
+
+    if (boothNumberRaw) {
+      const validated = validateMelaGroundBoothNumberInput(boothNumberRaw)
+
+      if (!validated.ok) {
+        return NextResponse.json({ error: validated.error }, { status: 400 })
+      }
+
+      const shopUnitRows = await query<Array<{ id: number }>>(
+        `SELECT id FROM shop_units WHERE allotted_to_application_id = ? LIMIT 1`,
+        [applicationId]
+      )
+
+      if (shopUnitRows.length === 0) {
+        return NextResponse.json({ error: 'No booth/stall is linked to this application yet.' }, { status: 409 })
+      }
+
+      boothShopUnitId = shopUnitRows[0].id
+      boothStallNumber = validated.stallNumber
+
+      const duplicateStall = await query<Array<{ id: number }>>(
+        `SELECT id FROM shop_units WHERE stall_number = ? AND id != ? LIMIT 1`,
+        [boothStallNumber, boothShopUnitId]
+      )
+
+      if (duplicateStall.length > 0) {
+        return NextResponse.json({ error: `Booth Number "${boothNumberRaw}" is already assigned to another stall.` }, { status: 409 })
+      }
+    }
+
+    await withTransaction(async tx => {
+      await tx(`UPDATE applications SET application_number = ?, representative_name = ?, mobile_number = ?, email = ? WHERE id = ?`, [
+        applicationNumber,
+        representativeName,
+        mobileNumber,
+        email,
+        applicationId
+      ])
+
+      if (boothShopUnitId !== null && boothStallNumber !== null) {
+        await tx(`UPDATE shop_units SET stall_number = ? WHERE id = ?`, [boothStallNumber, boothShopUnitId])
+      }
+    })
 
     await logAudit({
       actorUserId: session.userId,
@@ -93,7 +138,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       module: 'applications',
       entityType: 'application',
       entityId: String(applicationId),
-      newValue: { applicationNumber, representativeName, mobileNumber, email }
+      newValue: { applicationNumber, representativeName, mobileNumber, email, boothNumber: boothStallNumber }
     })
 
     return NextResponse.json({ success: true })
