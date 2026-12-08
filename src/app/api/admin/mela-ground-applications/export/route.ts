@@ -101,7 +101,11 @@ export async function GET(request: NextRequest) {
       new Date(row.created_at).toISOString()
     ])
 
-    const csv = [header, ...body].map(line => line.map(toCsvField).join(',')).join('\r\n')
+    // UTF-8 BOM prefix — without it, Excel ignores the charset in
+    // Content-Type below and guesses the file's encoding from its own
+    // default (Windows) codepage, garbling any non-ASCII text (Hindi/
+    // Punjabi applicant names) on open.
+    const csv = '﻿' + [header, ...body].map(line => line.map(toCsvField).join(',')).join('\r\n')
 
     await logAudit({
       actorUserId: session.userId,

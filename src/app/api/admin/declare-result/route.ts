@@ -45,7 +45,10 @@ export async function GET(request: Request) {
         ? 'external-category-result-sheet-template.csv'
         : 'result-sheet-template.csv'
 
-  return new Response(csv, {
+  // UTF-8 BOM prefix — Excel otherwise garbles any non-ASCII text (category
+  // names, example applicant names) on open; parseResultSheet's own import
+  // path already strips a leading BOM, so this doesn't affect the re-upload.
+  return new Response('﻿' + csv, {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': `attachment; filename="${filename}"`

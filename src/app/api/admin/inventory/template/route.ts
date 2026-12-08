@@ -17,7 +17,10 @@ export async function GET() {
       `SELECT name FROM categories WHERE status != 'archived' ORDER BY display_order ASC`
     )
 
-    const csv = buildTemplateCsv(categories.map(c => c.name))
+    // UTF-8 BOM prefix — Excel otherwise garbles any non-ASCII category
+    // name on open; parseCsvLine's own import path already strips a BOM if
+    // present, so this doesn't affect the re-upload.
+    const csv = '﻿' + buildTemplateCsv(categories.map(c => c.name))
 
     return new Response(csv, {
       headers: {
