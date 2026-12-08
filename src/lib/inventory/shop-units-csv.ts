@@ -94,7 +94,13 @@ function escapeCsvField(value: string): string {
 }
 
 export function buildCsv(rows: string[][]): string {
-  return rows.map(row => row.map(escapeCsvField).join(',')).join('\r\n')
+  // UTF-8 BOM prefix — without it, Excel opens the file using the system's
+  // default (non-Unicode) codepage and renders Hindi/Punjabi text as
+  // mojibake instead of asking which encoding to use (confirmed live,
+  // 2026-12-08). Every caller of this shared builder (inventory
+  // import/export templates, Declare Result templates) gets it from here,
+  // in one place, rather than needing it added at each call site.
+  return '﻿' + rows.map(row => row.map(escapeCsvField).join(',')).join('\r\n')
 }
 
 /**

@@ -49,9 +49,9 @@ const ShopAllotmentPage = async () => {
         initialCategories={categories.map(category => ({
           id: category.id,
           name: category.name,
-          allotmentAmountPaise: category.allotment_amount_paise,
-          allotmentAmountSinglePaise: category.allotment_amount_single_paise,
-          allotmentAmountDoublePaise: category.allotment_amount_double_paise
+          allotment_amount_paise: category.allotment_amount_paise,
+          allotment_amount_single_paise: category.allotment_amount_single_paise,
+          allotment_amount_double_paise: category.allotment_amount_double_paise
         }))}
         stalls={stalls.map(stall => ({
           id: stall.id,

@@ -1801,7 +1801,13 @@ const InventoryTable = ({
       ]
     })
 
-    const csv = [header, ...body].map(line => line.map(toCsvField).join(',')).join('\r\n')
+    // UTF-8 BOM prefix — without it, Excel opens this CSV using the system's
+    // default (non-Unicode) codepage and renders any Hindi/Punjabi text as
+    // mojibake instead of asking which encoding to use (confirmed live,
+    // 2026-12-08). Every other CSV export in this codebase already does
+    // this (shop-units-csv.ts, applications export, reports, police
+    // export) — this client-side one was missed.
+    const csv = '﻿' + [header, ...body].map(line => line.map(toCsvField).join(',')).join('\r\n')
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')

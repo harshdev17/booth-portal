@@ -8,7 +8,10 @@ function toCsv(rows: Record<string, unknown>[], columns: string[]): string {
   const header = columns.join(',')
   const lines = rows.map(row => columns.map(col => toCsvField(row[col])).join(','))
 
-  return [header, ...lines].join('\r\n')
+  // UTF-8 BOM prefix — without it, Excel renders Hindi/Punjabi text (e.g. in
+  // verification_remarks or verified_by) as mojibake (confirmed live,
+  // 2026-12-08).
+  return '﻿' + [header, ...lines].join('\r\n')
 }
 
 /** Document verification export per .ai/REPORTS.md — permission-gated and audit-logged, see /api/admin/reports/applications for the same pattern. */
