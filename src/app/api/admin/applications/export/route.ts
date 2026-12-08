@@ -3,7 +3,7 @@ import { type NextRequest } from 'next/server'
 import { logAudit } from '@/lib/audit/log'
 import { getApplicationStatusConfig, getPaymentStatusConfig } from '@/lib/applications/status-config'
 import { query } from '@/lib/db/client'
-import { toCsvField } from '@/lib/export/csv'
+import { toCsvField, toCsvTextField } from '@/lib/export/csv'
 import { requireAnyPermission } from '@/lib/rbac/authorize'
 import { logServerError } from '@/lib/security/error-log'
 
@@ -237,6 +237,11 @@ export async function GET(request: NextRequest) {
     const dynamicColumns = dynamicColumnLabels.map(label => ({ key: `dyn:${label}`, label }))
     const allColumns = [...CSV_COLUMNS, ...dynamicColumns]
 
+    // Numeric-looking columns are forced to text — otherwise Excel renders a
+    // mobile number in scientific notation and strips a leading zero from a
+    // PIN code / Aadhaar last-4 (confirmed live, 2026-12-08).
+    const TEXT_COLUMN_KEYS = new Set(['mobile_number', 'alternate_mobile', 'aadhaar_last4', 'pin_code'])
+
     // Build CSV with BOM for UTF-8 Excel support
     const headerLine = allColumns.map(col => toCsvField(col.label)).join(',')
     const dataLines = rows.map(row => {
@@ -254,7 +259,9 @@ export async function GET(request: NextRequest) {
         }
       }
 
-      return allColumns.map(col => toCsvField(rowWithDynamic[col.key])).join(',')
+      return allColumns
+        .map(col => (TEXT_COLUMN_KEYS.has(col.key) ? toCsvTextField(rowWithDynamic[col.key]) : toCsvField(rowWithDynamic[col.key])))
+        .join(',')
     })
     const csvContent = '\uFEFF' + [headerLine, ...dataLines].join('\r\n')
 
