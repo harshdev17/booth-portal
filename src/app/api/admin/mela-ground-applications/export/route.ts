@@ -3,7 +3,7 @@ import { type NextRequest } from 'next/server'
 import { getApplicationStatusConfig } from '@/lib/applications/status-config'
 import { logAudit } from '@/lib/audit/log'
 import { query } from '@/lib/db/client'
-import { toCsvField } from '@/lib/export/csv'
+import { toCsvField, toCsvTextField } from '@/lib/export/csv'
 import { requirePermission } from '@/lib/rbac/authorize'
 import { logServerError } from '@/lib/security/error-log'
 
@@ -101,7 +101,17 @@ export async function GET(request: NextRequest) {
       new Date(row.created_at).toISOString()
     ])
 
-    const csv = [header, ...body].map(line => line.map(toCsvField).join(',')).join('\r\n')
+    // Mobile Number is a numeric-looking column forced to text — otherwise
+    // Excel renders it in scientific notation (confirmed live, 2026-12-08).
+    const mobileColumnIndex = header.indexOf('Mobile Number')
+
+    // UTF-8 BOM prefix — without it, Excel renders Hindi/Punjabi text (e.g.
+    // in representative_name) as mojibake (confirmed live, 2026-12-08).
+    const csv =
+      '﻿' +
+      [header, ...body]
+        .map(line => line.map((value, index) => (index === mobileColumnIndex ? toCsvTextField(value) : toCsvField(value))).join(','))
+        .join('\r\n')
 
     await logAudit({
       actorUserId: session.userId,
