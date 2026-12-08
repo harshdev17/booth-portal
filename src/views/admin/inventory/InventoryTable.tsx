@@ -1794,7 +1794,14 @@ const InventoryTable = ({
     })
 
     const csv = [header, ...body].map(line => line.map(toCsvField).join(',')).join('\r\n')
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+
+    // UTF-8 BOM prefix — without it, Excel ignores the charset in the MIME
+    // type below and guesses the file's encoding from its own default
+    // (Windows) codepage, garbling any non-ASCII text (Hindi/Punjabi
+    // applicant names, categories) on open. The browser's Blob/download
+    // itself was always correct UTF-8 — this is purely Excel's own
+    // encoding detection, worked around the standard way.
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
 
