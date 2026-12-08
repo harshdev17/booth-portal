@@ -114,6 +114,11 @@ export type ShopUnitRowData = {
   allotteeAddress?: string | null
   allotteeAadhaarLast4?: string | null
   allotteeWorkPurpose?: string | null
+  allotteeState?: string | null
+  allotteeDistrict?: string | null
+
+  /** Category-specific "describe your work/product" value — same as the allotment letter shows, see category-work-description.ts. */
+  allotteeWorkCategory?: string | null
   createdAt: string
 }
 
@@ -1746,8 +1751,11 @@ const InventoryTable = ({
       'Mobile Number',
       'Email',
       'Address',
+      'State',
+      'District',
       'Aadhaar (Last 4)',
-      'Work Purpose'
+      'Work Purpose',
+      'Work Category'
     ]
 
     // Allottee columns only have data for a row that's actually allotted
@@ -1785,8 +1793,11 @@ const InventoryTable = ({
         row.allotteeMobileNumber ?? '',
         row.allotteeEmail ?? '',
         row.allotteeAddress ?? '',
+        row.allotteeState ?? '',
+        row.allotteeDistrict ?? '',
         row.allotteeAadhaarLast4 ?? '',
-        row.allotteeWorkPurpose ?? ''
+        row.allotteeWorkPurpose ?? '',
+        row.allotteeWorkCategory ?? ''
       ]
     })
 

@@ -25,13 +25,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { resolveAllotmentAmountPaise } from '@/lib/applications/category-amount'
 
 type Category = {
   id: number
   name: string
-  allotmentAmountPaise: number | null
-  allotmentAmountSinglePaise: number | null
-  allotmentAmountDoublePaise: number | null
+  allotment_amount_paise: number | null
+  allotment_amount_single_paise: number | null
+  allotment_amount_double_paise: number | null
 }
 type Stall = { id: number; categoryId: number; stallNumber: string; shopType: string; direction: string | null }
 type ApprovedApplication = {
@@ -90,24 +91,22 @@ export default function DirectAllotmentClient({
   const [saving, setSaving] = useState(false)
   const availableStalls = useMemo(() => stalls.filter(stall => stall.categoryId === categoryId), [stalls, categoryId])
 
-  // Suggests the category's own configured fee for the Stall Amount field,
-  // so the admin doesn't have to remember/retype it — it stays editable, not
-  // locked, but the field no longer silently defaults to 0 regardless of the
-  // category's real fee. Confirmed live, 2026-12-06: stall 143 (Sweets,
-  // Bakers and Special Food Items, ₹50,000 category fee) got allotted as a
-  // free (₹0) direct allotment by mistake because the field was left at its
-  // default 0 instead of being filled in by hand.
-  const resolveCategoryFeeRupees = (category: Category | undefined, shopType: string | undefined): string => {
+  // Prefills "Stall Amount" from the category's own configured allotment
+  // fee the moment a stall is picked, instead of always starting at '0' —
+  // per explicit report (2026-12-07): a direct allotment kept going through
+  // as free because '0' was the silent default and nothing prompted the
+  // admin to notice/change it (stall 137, Special Art and Craft — category
+  // default ₹50,000, allotted at ₹0 with no payment ever collected). The
+  // field stays editable, so a genuinely free category is still just a
+  // manual clear to 0 away — this only removes the SILENT part.
+  const defaultFeeRupeesFor = (catId: number, shopType: string | undefined): string => {
+    const category = categories.find(c => c.id === catId)
+
     if (!category) return '0'
 
-    const paise =
-      shopType === 'single'
-        ? (category.allotmentAmountSinglePaise ?? category.allotmentAmountPaise)
-        : shopType === 'double'
-          ? (category.allotmentAmountDoublePaise ?? category.allotmentAmountPaise)
-          : category.allotmentAmountPaise
+    const amountPaise = resolveAllotmentAmountPaise(category, shopType === 'double' ? 'double' : 'single')
 
-    return String(Math.round((paise ?? 0) / 100))
+    return amountPaise && amountPaise > 0 ? String(amountPaise / 100) : '0'
   }
 
   // 'new' = always-existing manual-entry flow (brand-new allottee record).
@@ -234,13 +233,7 @@ export default function DirectAllotmentClient({
     if (!response.ok) return setError(data.error ?? 'Could not create category.')
     setCategories(current => [
       ...current,
-      {
-        id: data.id,
-        name: data.name,
-        allotmentAmountPaise: null,
-        allotmentAmountSinglePaise: null,
-        allotmentAmountDoublePaise: null
-      }
+      { id: data.id, name: data.name, allotment_amount_paise: null, allotment_amount_single_paise: null, allotment_amount_double_paise: null }
     ])
     setCategoryId(data.id)
     setCategoryName('')
@@ -602,14 +595,14 @@ export default function DirectAllotmentClient({
                   <select
                     value={existingShopUnitId}
                     onChange={e => {
-                      const stall = existingAvailableStalls.find(s => String(s.id) === e.target.value)
-                      const suggestedFee = resolveCategoryFeeRupees(
-                        categories.find(c => c.id === existingStallCategoryId),
-                        stall?.shopType
-                      )
+                      const shopUnitId = e.target.value
+                      const stall = existingAvailableStalls.find(s => String(s.id) === shopUnitId)
 
-                      setExistingShopUnitId(e.target.value)
-                      setExistingPaymentAmountRupees(suggestedFee)
+                      setExistingShopUnitId(shopUnitId)
+
+                      if (stall) {
+                        setExistingPaymentAmountRupees(defaultFeeRupeesFor(existingStallCategoryId, stall.shopType))
+                      }
                     }}
                     className='h-10 rounded-md border border-input bg-background px-3 text-sm'
                     disabled={!selectedApp || !existingStallCategoryId}
@@ -724,13 +717,14 @@ export default function DirectAllotmentClient({
                 <select
                   value={form.shopUnitId}
                   onChange={e => {
-                    const stall = availableStalls.find(s => String(s.id) === e.target.value)
-                    const suggestedFee = resolveCategoryFeeRupees(
-                      categories.find(c => c.id === categoryId),
-                      stall?.shopType
-                    )
+                    const shopUnitId = e.target.value
+                    const stall = availableStalls.find(s => String(s.id) === shopUnitId)
 
-                    setForm(current => ({ ...current, shopUnitId: e.target.value, paymentAmountRupees: suggestedFee }))
+                    setForm(current => ({
+                      ...current,
+                      shopUnitId,
+                      paymentAmountRupees: stall ? defaultFeeRupeesFor(categoryId, stall.shopType) : current.paymentAmountRupees
+                    }))
                   }}
                   className='h-10 rounded-md border border-input bg-background px-3 text-sm'
                   disabled={!categoryId}

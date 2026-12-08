@@ -5,7 +5,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
-import { Building2Icon, Loader2Icon, PencilIcon, PlusIcon, Trash2Icon, XCircleIcon } from 'lucide-react'
+import { Building2Icon, Loader2Icon, PencilIcon, PlusIcon, Trash2Icon, TicketIcon, XCircleIcon } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -40,7 +40,20 @@ const EMPTY_ADD_FORM: AddFormState = {
   paymentAmountRupees: ''
 }
 
-type EditFormState = { applicationNumber: string; representativeName: string; mobileNumber: string; email: string }
+type EditFormState = {
+  applicationNumber: string
+  representativeName: string
+  mobileNumber: string
+  email: string
+  boothNumber: string
+}
+
+/** Strips the "MG-" prefix for display/editing — e.g. "MG-47" -> "47". Returns '' for an unassigned (TBA-...) or missing stall. */
+function toBoothNumberInput(stallNumber: string | null): string {
+  if (!stallNumber || !stallNumber.startsWith('MG-')) return ''
+
+  return stallNumber.slice(3)
+}
 
 /**
  * Add / Edit / Delete / Cancel + bulk selection for the Mela Ground
@@ -67,7 +80,17 @@ const MelaGroundApplicationsTableClient = ({
   const [addError, setAddError] = useState<string | null>(null)
 
   const [editingRow, setEditingRow] = useState<MelaGroundApplicationRow | null>(null)
-  const [editForm, setEditForm] = useState<EditFormState>({ applicationNumber: '', representativeName: '', mobileNumber: '', email: '' })
+
+  const [editForm, setEditForm] = useState<EditFormState>({
+    applicationNumber: '',
+    representativeName: '',
+    mobileNumber: '',
+    email: '',
+    boothNumber: ''
+  })
+
+  const [assigningBoothNumbers, setAssigningBoothNumbers] = useState(false)
+  const [assignBoothNumbersMessage, setAssignBoothNumbersMessage] = useState<string | null>(null)
   const [editSubmitting, setEditSubmitting] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
 
@@ -138,7 +161,8 @@ const MelaGroundApplicationsTableClient = ({
       applicationNumber: row.application_number,
       representativeName: row.representative_name,
       mobileNumber: row.mobile_number,
-      email: row.email
+      email: row.email,
+      boothNumber: toBoothNumberInput(row.stall_number)
     })
   }
 
@@ -156,7 +180,8 @@ const MelaGroundApplicationsTableClient = ({
           applicationNumber: editForm.applicationNumber.trim(),
           representativeName: editForm.representativeName.trim(),
           mobileNumber: editForm.mobileNumber.trim(),
-          email: editForm.email.trim()
+          email: editForm.email.trim(),
+          boothNumber: editForm.boothNumber.trim()
         })
       })
 
@@ -258,6 +283,29 @@ const MelaGroundApplicationsTableClient = ({
     }
   }
 
+  const assignBoothNumbers = async () => {
+    setAssigningBoothNumbers(true)
+    setAssignBoothNumbersMessage(null)
+
+    try {
+      const response = await fetch('/api/admin/mela-ground-applications/assign-booth-numbers', { method: 'POST' })
+      const body = await response.json()
+
+      if (!response.ok) {
+        setAssignBoothNumbersMessage(body.error ?? 'Could not assign booth numbers.')
+
+        return
+      }
+
+      setAssignBoothNumbersMessage(body.message)
+      router.refresh()
+    } catch {
+      setAssignBoothNumbersMessage('Could not reach the server.')
+    } finally {
+      setAssigningBoothNumbers(false)
+    }
+  }
+
   return (
     <>
       <CardContent className='p-0'>
@@ -265,6 +313,18 @@ const MelaGroundApplicationsTableClient = ({
           <Button type='button' size='sm' onClick={() => setAddOpen(true)} disabled={categoryId === null}>
             <PlusIcon className='size-4' />
             Add
+          </Button>
+
+          <Button
+            type='button'
+            size='sm'
+            variant='outline'
+            onClick={assignBoothNumbers}
+            disabled={assigningBoothNumbers || categoryId === null}
+            title='Numbers Allotted applications first, then Payment Required, 1-75'
+          >
+            {assigningBoothNumbers ? <Loader2Icon className='size-4 animate-spin' /> : <TicketIcon className='size-4' />}
+            Assign Booth Numbers
           </Button>
 
           {selectedIds.size > 0 && (
@@ -287,6 +347,12 @@ const MelaGroundApplicationsTableClient = ({
           </Alert>
         )}
 
+        {assignBoothNumbersMessage && (
+          <Alert className='m-4 mt-0'>
+            <AlertDescription>{assignBoothNumbersMessage}</AlertDescription>
+          </Alert>
+        )}
+
         {rows.length === 0 ? (
           <div className='py-12 text-center'>
             <Building2Icon className='mx-auto size-10 text-muted-foreground/50 mb-2' />
@@ -306,6 +372,7 @@ const MelaGroundApplicationsTableClient = ({
                   <th className='py-3 px-4'>Application No.</th>
                   <th className='py-3 px-4'>Applicant</th>
                   <th className='py-3 px-4'>Contact</th>
+                  <th className='py-3 px-4'>Booth No.</th>
                   <th className='py-3 px-4'>Status</th>
                   <th className='py-3 px-4'>Payment</th>
                   <th className='py-3 px-4'>Created</th>
@@ -331,6 +398,9 @@ const MelaGroundApplicationsTableClient = ({
                       <td className='py-3.5 px-4 text-xs space-y-0.5'>
                         <p className='font-mono font-medium text-slate-800'>{row.mobile_number}</p>
                         <p className='text-muted-foreground truncate max-w-[180px]'>{row.email}</p>
+                      </td>
+                      <td className='py-3.5 px-4 font-mono text-sm font-bold text-[#0c2847]'>
+                        {row.stall_number?.startsWith('MG-') ? row.stall_number.slice(3) : '—'}
                       </td>
                       <td className='py-3.5 px-4'>
                         <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${statusCfg.color}`}>
@@ -464,6 +534,18 @@ const MelaGroundApplicationsTableClient = ({
             <Field>
               <FieldLabel>Email</FieldLabel>
               <Input value={editForm.email} onChange={e => setEditForm(prev => ({ ...prev, email: e.target.value }))} />
+            </Field>
+
+            <Field>
+              <FieldLabel>Booth Number (1–75, optional)</FieldLabel>
+              <Input
+                type='number'
+                min={1}
+                max={75}
+                placeholder='Leave blank to keep unassigned'
+                value={editForm.boothNumber}
+                onChange={e => setEditForm(prev => ({ ...prev, boothNumber: e.target.value }))}
+              />
             </Field>
 
             {editError && (

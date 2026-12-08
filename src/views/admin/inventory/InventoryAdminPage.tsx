@@ -2,6 +2,7 @@ import { HistoryIcon } from 'lucide-react'
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { getCategoryWorkDescriptionsBatch } from '@/lib/applications/category-work-description'
 import { getSession } from '@/lib/auth/session'
 import { withPooledConnection } from '@/lib/db/client'
 import { getPhysicalBoothCount } from '@/lib/inventory/stall-range'
@@ -58,6 +59,8 @@ type ShopUnitRow = {
   allottee_address: string | null
   allottee_aadhaar_last4: string | null
   allottee_work_purpose: string | null
+  allottee_state: string | null
+  allottee_district: string | null
 }
 
 type InventoryLogRow = {
@@ -150,6 +153,8 @@ export default async function InventoryAdminPage() {
               COALESCE(a.address, da.address) AS allottee_address,
               COALESCE(a.aadhaar_last4, RIGHT(da.aadhaar_number, 4)) AS allottee_aadhaar_last4,
               COALESCE(a.work_purpose, da.work_purpose) AS allottee_work_purpose,
+              a.state AS allottee_state,
+              a.district AS allottee_district,
               -- Whether THIS stall was actually allotted via the Direct
               -- Allotment flow — driven solely by a real direct_allotments
               -- row, never by categories.is_direct_allotment (that flag only
@@ -375,6 +380,17 @@ export default async function InventoryAdminPage() {
     .map(([key, count]): [string, number] => [directionDisplay.get(key) ?? key, count])
     .sort((a, b) => b[1] - a[1])
 
+  // "Work Category" export column — the same category-specific "describe
+  // your work/product" value the allotment letter itself shows (see
+  // category-work-description.ts), not the generic (almost always empty)
+  // applications.work_purpose column. Batched once for every allotted
+  // application on the page, rather than one query per row.
+  const applicationIdsForWorkDescription = rows
+    .map(row => row.application_id)
+    .filter((id): id is number => id !== null)
+
+  const categoryWorkDescriptions = await getCategoryWorkDescriptionsBatch(applicationIdsForWorkDescription)
+
   const shopUnitRows: ShopUnitRowData[] = rows.map(row => ({
     id: encodeId(row.id),
     stallNumber: row.stall_number,
@@ -407,7 +423,11 @@ export default async function InventoryAdminPage() {
     allotteeEmail: row.allottee_email,
     allotteeAddress: row.allottee_address,
     allotteeAadhaarLast4: row.allottee_aadhaar_last4,
-    allotteeWorkPurpose: row.allottee_work_purpose
+    allotteeWorkPurpose: row.allottee_work_purpose,
+    allotteeState: row.allottee_state,
+    allotteeDistrict: row.allottee_district,
+    allotteeWorkCategory:
+      (row.application_id !== null ? categoryWorkDescriptions.get(row.application_id) : null) || row.allottee_work_purpose
   }))
 
   return (

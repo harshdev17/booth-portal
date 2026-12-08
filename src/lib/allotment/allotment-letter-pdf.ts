@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { decryptAadhaar } from '@/lib/applications/aadhaar-crypto'
+import { getCategoryWorkDescription } from '@/lib/applications/category-work-description'
 import { query } from '@/lib/db/client'
 import { renderAllotmentLetterPdf } from '@/lib/pdf/react-templates'
 
@@ -32,55 +33,6 @@ export type AllotmentLetterRow = {
   allotment_payment_id: string | null
   allotment_letter_released_at: string | null
   allotment_letter_public_token: string | null
-}
-
-/**
- * The real "describe your work/product" answer lives in a category-specific
- * custom field (application_field_values), not the generic
- * applications.work_purpose column — confirmed live, 2026-11-29:
- * work_purpose is empty for the overwhelming majority of applications in
- * every category (a handful of single-digit exceptions out of hundreds/
- * thousands per category), while the real description sits under each
- * category's own field_key (e.g. "artisan_work_description" for Artisan
- * Card Holders, "product_description" for SARAS/Wooden Craft). Unlike the
- * organisation-name field (which IS reliably synced to
- * applications.organisation_name, confirmed by comparing both for several
- * real allotted applications), there is no equivalent synced column for
- * this one, so it must be looked up directly.
- */
-const CATEGORY_WORK_FIELD_KEYS: Record<string, string> = {
-  'ngos-social-organizations': 'proposed_stall_activities',
-  'sweets-special-items': 'products_description',
-  'self-help-groups': 'product_description',
-  'artisan-card-holders': 'artisan_work_description',
-  'national-awardees': 'work_description',
-  'wooden-craft-carpets': 'product_description',
-  'govt-departments': 'service_requirement',
-  'brand-promotions': 'product_service_category'
-}
-
-/**
- * Looks up this application's category-specific work/description field
- * value (see CATEGORY_WORK_FIELD_KEYS above). Returns null for a category
- * with no mapped field key (e.g. refreshment-stalls, which collects no such
- * description at all) or when nothing was ever saved for it — the caller
- * falls back to applications.work_purpose in that case.
- */
-async function getCategoryWorkDescription(applicationId: number, categoryId: number, categorySlug: string): Promise<string | null> {
-  const fieldKey = CATEGORY_WORK_FIELD_KEYS[categorySlug]
-
-  if (!fieldKey) return null
-
-  const rows = await query<Array<{ value: string }>>(
-    `SELECT afv.value
-     FROM application_field_values afv
-     JOIN category_field_definitions cfd ON cfd.id = afv.field_definition_id
-     WHERE afv.application_id = ? AND cfd.category_id = ? AND cfd.field_key = ?
-     LIMIT 1`,
-    [applicationId, categoryId, fieldKey]
-  )
-
-  return rows[0]?.value || null
 }
 
 /**
