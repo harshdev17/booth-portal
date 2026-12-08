@@ -53,9 +53,18 @@ export async function POST() {
       [category.id]
     )
 
+    // Every "MG-<n>" number already in use ANYWHERE in inventory, not just
+    // among the applications fetched above — a cancelled application's
+    // shop_unit keeps its "MG-<n>" stall_number (cancelling only clears
+    // allotted_to_application_id and resets status, see
+    // cancel-allotment.ts), so its number must still count as taken, or a
+    // later run here would try to hand it to a different application and
+    // fail the whole batch against shop_units' own UNIQUE(stall_number).
+    const usedNumberRows = await query<Array<{ stall_number: string }>>(`SELECT stall_number FROM shop_units WHERE stall_number LIKE 'MG-%'`)
+
     const usedNumbers = new Set<number>()
 
-    for (const row of rows) {
+    for (const row of usedNumberRows) {
       const n = parseMelaGroundBoothNumber(row.stall_number)
 
       if (n !== null) usedNumbers.add(n)
