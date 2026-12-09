@@ -45,10 +45,11 @@ export async function GET(request: Request) {
         ? 'external-category-result-sheet-template.csv'
         : 'result-sheet-template.csv'
 
-  // UTF-8 BOM prefix — Excel otherwise garbles any non-ASCII text (category
-  // names, example applicant names) on open; parseResultSheet's own import
-  // path already strips a leading BOM, so this doesn't affect the re-upload.
-  return new Response('﻿' + csv, {
+  // buildCsv() (used by all 3 template builders above) already prefixes a
+  // UTF-8 BOM — do not add a second one here, or it doubles up into garbage
+  // (confirmed live, 2026-12-09: cell A1 showed "ï»¿ï»¿Booth/Sta..." instead
+  // of just "Booth/Sta...").
+  return new Response(csv, {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': `attachment; filename="${filename}"`
