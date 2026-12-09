@@ -46,7 +46,13 @@ const ShopAllotmentPage = async () => {
         <p className='text-sm text-muted-foreground'>For admin-only categories that do not use the public application form.</p>
       </div>
       <DirectAllotmentClient
-        initialCategories={categories}
+        initialCategories={categories.map(category => ({
+          id: category.id,
+          name: category.name,
+          allotment_amount_paise: category.allotment_amount_paise,
+          allotment_amount_single_paise: category.allotment_amount_single_paise,
+          allotment_amount_double_paise: category.allotment_amount_double_paise
+        }))}
         stalls={stalls.map(stall => ({
           id: stall.id,
           categoryId: stall.category_id,

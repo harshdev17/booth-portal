@@ -8,8 +8,9 @@ function toCsv(rows: Record<string, unknown>[], columns: string[]): string {
   const header = columns.join(',')
   const lines = rows.map(row => columns.map(col => toCsvField(row[col])).join(','))
 
-  // UTF-8 BOM prefix — Excel otherwise garbles any non-ASCII text (e.g. a
-  // verifier's name, remarks) on open.
+  // UTF-8 BOM prefix — without it, Excel renders Hindi/Punjabi text (e.g. in
+  // verification_remarks or verified_by) as mojibake (confirmed live,
+  // 2026-12-08).
   return '﻿' + [header, ...lines].join('\r\n')
 }
 

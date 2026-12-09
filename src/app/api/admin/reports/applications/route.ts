@@ -1,6 +1,6 @@
 import { logAudit } from '@/lib/audit/log'
 import { query } from '@/lib/db/client'
-import { toCsvField } from '@/lib/export/csv'
+import { toCsvField, toCsvTextField } from '@/lib/export/csv'
 import { requirePermission } from '@/lib/rbac/authorize'
 import { logServerError } from '@/lib/security/error-log'
 
@@ -91,8 +91,14 @@ export async function GET() {
       ORDER BY a.created_at DESC`
     )
 
+    // Numeric-looking columns are forced to text \u2014 otherwise Excel renders a
+    // mobile number in scientific notation and strips a leading zero from a
+    // PIN code / Aadhaar last-4 (confirmed live, 2026-12-08).
+    const TEXT_COLUMN_KEYS = new Set(['mobile_number', 'alternate_mobile', 'aadhaar_last4', 'pin_code'])
     const headerLine = CSV_COLUMNS.map(col => toCsvField(col.label)).join(',')
-    const dataLines = rows.map(row => CSV_COLUMNS.map(col => toCsvField(row[col.key])).join(','))
+    const dataLines = rows.map(row =>
+      CSV_COLUMNS.map(col => (TEXT_COLUMN_KEYS.has(col.key) ? toCsvTextField(row[col.key]) : toCsvField(row[col.key]))).join(',')
+    )
     const csvContent = '\uFEFF' + [headerLine, ...dataLines].join('\r\n')
 
     await logAudit({

@@ -56,7 +56,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { toCsvField } from '@/lib/export/csv'
+import { toCsvField, toCsvTextField } from '@/lib/export/csv'
 import { getPhysicalBoothCount } from '@/lib/inventory/stall-range'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
@@ -937,7 +937,13 @@ const InventoryTable = ({
           : row.status !== 'allotted' || row.isDirectAllotment || row.isCancelled)
       )
         return false
-      if (stallCategoryTab === 'direct' && (!row.isDirectAllotment || row.isCancelled || row.status === 'cancelled')) return false
+      // Only an already-PAID/confirmed direct allotment shows here — one
+      // still awaiting payment (status 'reserved') stays exclusively under
+      // "Reserved for Payment" until it's actually paid and flips to
+      // 'allotted', per explicit request (2026-12-07): "direct allotmnet mai
+      // paid ya allote hi aaye, pending payment wale na show kare, agar
+      // allotment ho jaaye to isme show hone lage ga".
+      if (stallCategoryTab === 'direct' && (!row.isDirectAllotment || row.isCancelled || row.status !== 'allotted')) return false
       if (stallCategoryTab === 'public' && (row.isDirectAllotment || row.isCancelled || row.status === 'cancelled')) return false
     }
 
@@ -1070,7 +1076,9 @@ const InventoryTable = ({
     const reservedKdb = sumBooths(base.filter(r => r.status === 'reserved_for_kdb' && !r.isCancelled))
     const reservedGeneral = sumBooths(base.filter(r => r.status === 'reserved_general' && !r.isCancelled))
     const allotted = sumBooths(base.filter(r => r.status === 'allotted' && !r.isDirectAllotment && !r.isCancelled))
-    const direct = sumBooths(base.filter(r => Boolean(r.isDirectAllotment) && !r.isCancelled && r.status !== 'cancelled'))
+    // Paid/confirmed only — a direct allotment still awaiting payment stays
+    // under "Reserved for Payment" only, per explicit request (2026-12-07).
+    const direct = sumBooths(base.filter(r => Boolean(r.isDirectAllotment) && !r.isCancelled && r.status === 'allotted'))
     const nonPublicStatuses: ShopUnitRowData['status'][] = ['cancelled', 'reserved_for_kdb', 'reserved_general']
     const publicStalls = sumBooths(base.filter(r => !r.isDirectAllotment && !r.isCancelled && !nonPublicStatuses.includes(r.status)))
     const cancelled = sumBooths(base.filter(r => Boolean(r.isCancelled) || r.status === 'cancelled'))
@@ -1110,7 +1118,7 @@ const InventoryTable = ({
     return {
       total: sumBooths(base),
       available: sumBooths(base.filter(r => r.status === 'available' && !r.isCancelled)),
-      direct: sumBooths(base.filter(r => Boolean(r.isDirectAllotment) && !r.isCancelled)),
+      direct: sumBooths(base.filter(r => Boolean(r.isDirectAllotment) && !r.isCancelled && r.status === 'allotted')),
       reserved: sumBooths(base.filter(r => r.status === 'reserved' && !r.isCancelled)),
       feesPaid: sumBooths(base.filter(r => r.paymentStatus === 'success' || r.paymentStatus === 'paid'))
     }
@@ -1793,15 +1801,24 @@ const InventoryTable = ({
       ]
     })
 
-    const csv = [header, ...body].map(line => line.map(toCsvField).join(',')).join('\r\n')
+    // Mobile Number and Aadhaar (Last 4) are numeric-looking columns forced
+    // to text — otherwise Excel renders the mobile number in scientific
+    // notation and strips a leading zero from the Aadhaar digits (confirmed
+    // live, 2026-12-08).
+    const textColumnIndexes = new Set([header.indexOf('Mobile Number'), header.indexOf('Aadhaar (Last 4)')])
 
-    // UTF-8 BOM prefix — without it, Excel ignores the charset in the MIME
-    // type below and guesses the file's encoding from its own default
-    // (Windows) codepage, garbling any non-ASCII text (Hindi/Punjabi
-    // applicant names, categories) on open. The browser's Blob/download
-    // itself was always correct UTF-8 — this is purely Excel's own
-    // encoding detection, worked around the standard way.
-    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' })
+    // UTF-8 BOM prefix — without it, Excel opens this CSV using the system's
+    // default (non-Unicode) codepage and renders any Hindi/Punjabi text as
+    // mojibake instead of asking which encoding to use (confirmed live,
+    // 2026-12-08). Every other CSV export in this codebase already does
+    // this (shop-units-csv.ts, applications export, reports, police
+    // export) — this client-side one was missed.
+    const csv =
+      '﻿' +
+      [header, ...body]
+        .map(line => line.map((value, index) => (textColumnIndexes.has(index) ? toCsvTextField(value) : toCsvField(value))).join(','))
+        .join('\r\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
 

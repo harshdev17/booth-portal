@@ -38,6 +38,16 @@ function escapeCsvCell(value: unknown): string {
   return str
 }
 
+// Numeric-looking columns (Mobile Number, Alternate Mobile, full Aadhaar,
+// PIN Code) are forced to text — a bare numeric CSV cell is auto-converted
+// by Excel: a 10-digit mobile number renders in scientific notation and a
+// leading zero in a PIN code/Aadhaar is lost (confirmed live, 2026-12-08).
+function escapeCsvCellAsText(value: unknown): string {
+  if (value === null || value === undefined || value === '') return ''
+  const str = String(value).replace(/\r?\n/g, ' ').trim()
+  return str ? `"=""${str.replace(/"/g, '""')}"""` : ''
+}
+
 export async function GET(request: Request) {
   try {
     await requirePermission('police:view')
@@ -150,6 +160,8 @@ export async function GET(request: Request) {
           fullAadhaar = `•••• ${row.aadhaar_last4}`
         }
 
+        const textColumns = new Set([8, 9, 10, 14]) // Mobile Number, Alternate Mobile, Aadhaar Number, PIN Code
+
         return [
           row.stall_number,
           row.shop_type,
@@ -171,7 +183,7 @@ export async function GET(request: Request) {
           row.work_purpose,
           row.submitted_at ? new Date(row.submitted_at).toISOString().slice(0, 10) : ''
         ]
-          .map(escapeCsvCell)
+          .map((value, index) => (textColumns.has(index) && /^\d+$/.test(String(value ?? '')) ? escapeCsvCellAsText(value) : escapeCsvCell(value)))
           .join(',')
       })
     ]

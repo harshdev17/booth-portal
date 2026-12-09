@@ -29,3 +29,18 @@ export function toCsvField(value: unknown): string {
 
   return str
 }
+
+/**
+ * For numeric-looking columns (mobile numbers, Aadhaar last-4, PIN codes)
+ * that must display exactly as given — a bare numeric CSV cell gets
+ * auto-converted by Excel: a 10-digit mobile number renders in scientific
+ * notation (8.71E+09) and a leading-zero value loses the zero. Wrapping as
+ * ="value" forces Excel/LibreOffice to keep it as literal text; any other
+ * CSV consumer still reads the same digits, just with ="..." around them
+ * (confirmed live, 2026-12-08). Bypasses toCsvField's formula-injection
+ * quoting on purpose — this literal "=" is intentional, not attacker input.
+ */
+export function toCsvTextField(value: unknown): string {
+  const str = value === null || value === undefined ? '' : String(value)
+  return str ? `"=""${str.replace(/"/g, '""')}"""` : ''
+}
