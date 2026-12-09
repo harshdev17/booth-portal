@@ -12,6 +12,7 @@ type StatusRow = {
   category_name: string
   category_name_hi: string | null
   category_slug: string
+  category_external_apply_url: string | null
   fee_paise: number | null
   fee_base_paise: number | null
   gst_percent: number | string | null
@@ -60,6 +61,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const rows = await query<StatusRow[]>(
       `SELECT a.id, a.status, a.access_token_hash,
               c.name AS category_name, c.name_hi AS category_name_hi, c.slug AS category_slug,
+              c.external_apply_url AS category_external_apply_url,
               c.fee_paise, c.fee_base_paise, c.gst_percent,
               c.allotment_payment_enabled, c.allotment_amount_paise, c.allotment_payment_deadline_at,
               c.auction_participation_fee_paise, c.auction_participation_fee_deadline_at, c.auction_final_payment_deadline_at,
@@ -158,8 +160,20 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       // A "TBA-..." stall number is an external-apply category's own
       // internal placeholder (booth/stall assigned manually by the team
       // later, see declare-result.ts) — never meant for the applicant to
-      // see; shown as not-yet-assigned until the team renames it.
-      stallNumber: application.stall_number && !application.stall_number.startsWith('TBA-') ? application.stall_number : null,
+      // see; shown as not-yet-assigned until the team renames it. For an
+      // external-apply category specifically (Mela Ground, Saras Jyotisar),
+      // even a real assigned number ("MG-<n>") stays hidden until the
+      // allotment fee is actually paid (status flips to 'allotted') — per
+      // explicit request, 2026-12-09: unlike a draw category (where seeing
+      // the stall before paying is the point — "pay for booth X"), here the
+      // booth is pre-assigned by the admin, not drawn, so it's only
+      // revealed once the payment confirms it.
+      stallNumber:
+        application.stall_number &&
+        !application.stall_number.startsWith('TBA-') &&
+        !(application.category_external_apply_url && application.status !== 'allotted')
+          ? application.stall_number
+          : null,
       allotmentPaymentEnabled: Boolean(application.allotment_payment_enabled),
       allotmentAmountPaise: application.allotment_payment_amount_paise ?? application.allotment_amount_paise ?? null,
       allotmentPaymentDeadlineAt: application.allotment_payment_deadline_at ?? null,
