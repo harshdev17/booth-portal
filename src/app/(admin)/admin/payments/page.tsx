@@ -374,7 +374,6 @@ const PaymentsAdminPage = async ({
       <Card className='shadow-xs'>
         <CardContent className='pt-6'>
           <form method='GET' className='flex flex-col gap-3 sm:flex-row'>
-            <input type='hidden' name='status' value={status ?? 'all'} />
             <input type='hidden' name='sort' value={sort} />
             <input type='hidden' name='dir' value={dir} />
 
@@ -387,6 +386,18 @@ const PaymentsAdminPage = async ({
                 className='pl-9'
               />
             </div>
+
+            <AutoSubmitSelect
+              name='status'
+              defaultValue={status ?? 'all'}
+              className='h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background sm:w-44'
+            >
+              {statusTabs.map(tab => (
+                <option key={tab.key} value={tab.key}>
+                  {tab.key === 'all' ? 'All Statuses' : tab.label}
+                </option>
+              ))}
+            </AutoSubmitSelect>
 
             <AutoSubmitSelect
               name='category'
