@@ -2,7 +2,17 @@ import type { Metadata } from 'next'
 
 import Link from 'next/link'
 
-import { AlertTriangleIcon, ClockIcon, CreditCardIcon, EyeIcon, GavelIcon, IndianRupeeIcon, SearchIcon, XCircleIcon } from 'lucide-react'
+import {
+  AlertTriangleIcon,
+  ClockIcon,
+  CreditCardIcon,
+  DownloadIcon,
+  EyeIcon,
+  GavelIcon,
+  IndianRupeeIcon,
+  SearchIcon,
+  XCircleIcon
+} from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -136,6 +146,7 @@ const PaymentsAdminPage = async ({
       `SELECT purpose, COUNT(*) AS count, COALESCE(SUM(amount_paise), 0) AS total_amount
        FROM payments WHERE status = 'success' GROUP BY purpose`
     ),
+
     // Every category with a configured allotment fee (> 0, via the flat
     // amount or either shop-type override) gets a card, even if nothing has
     // been collected for it yet — not just categories with existing
@@ -173,12 +184,22 @@ const PaymentsAdminPage = async ({
   const registrationCount = Number(purposeMap.get('registration')?.count ?? 0)
   const allotmentPaise = Number(purposeMap.get('pay_now')?.total_amount ?? 0)
   const allotmentCount = Number(purposeMap.get('pay_now')?.count ?? 0)
+
   const auctionPaise =
     Number(purposeMap.get('auction_fee')?.total_amount ?? 0) + Number(purposeMap.get('auction_final')?.total_amount ?? 0)
+
   const auctionCount =
     Number(purposeMap.get('auction_fee')?.count ?? 0) + Number(purposeMap.get('auction_final')?.count ?? 0)
+
   const totalFiltered = countRows[0]?.total ?? 0
   const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(totalFiltered / pageSize))
+
+  const exportQs = new URLSearchParams()
+
+  if (q) exportQs.set('q', q)
+  if (status && status !== 'all') exportQs.set('status', status)
+  if (category && category !== 'all') exportQs.set('category', category)
+  if (purpose && purpose !== 'all') exportQs.set('purpose', purpose)
 
   const buildUrl = (overrides: {
     q?: string
@@ -243,6 +264,10 @@ const PaymentsAdminPage = async ({
           </p>
         </div>
         <div className='flex flex-wrap items-start gap-2'>
+          <Button variant='outline' render={<a href={`/api/admin/payments/export?${exportQs.toString()}`} />}>
+            <DownloadIcon className='size-4' />
+            Export to CSV
+          </Button>
           {canReconcile && (
             <Button type='button' variant='outline' render={<Link href='/admin/payments/multiple-attempts' />}>
               <AlertTriangleIcon className='size-4 text-amber-600' />
