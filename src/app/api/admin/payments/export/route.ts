@@ -26,9 +26,6 @@ type ExportRow = {
   amount_paise: number
   status: string
   razorpay_order_id: string | null
-  offline_payment_method: string | null
-  offline_reference_number: string | null
-  offline_remarks: string | null
   created_at: string
   updated_at: string
 }
@@ -76,8 +73,7 @@ export async function GET(request: NextRequest) {
 
     const rows = await query<ExportRow[]>(
       `SELECT a.application_number, a.representative_name, c.name AS category_name,
-              p.purpose, p.amount_paise, p.status, p.razorpay_order_id,
-              p.offline_payment_method, p.offline_reference_number, p.offline_remarks, p.created_at, p.updated_at
+              p.purpose, p.amount_paise, p.status, p.razorpay_order_id, p.created_at, p.updated_at
        FROM payments p
        JOIN applications a ON a.id = p.application_id
        JOIN categories c ON c.id = a.category_id
@@ -94,9 +90,6 @@ export async function GET(request: NextRequest) {
       'Amount (₹)',
       'Status',
       'Razorpay Order ID',
-      'Offline Payment Method',
-      'Offline Reference/Receipt No.',
-      'Offline Remarks',
       'Created At',
       'Updated At'
     ]
@@ -109,9 +102,6 @@ export async function GET(request: NextRequest) {
       (row.amount_paise / 100).toString(),
       getPaymentStatusConfig(row.status).label,
       row.razorpay_order_id ?? '',
-      row.offline_payment_method ?? '',
-      row.offline_reference_number ?? '',
-      row.offline_remarks ?? '',
       new Date(row.created_at).toISOString(),
       new Date(row.updated_at).toISOString()
     ])
