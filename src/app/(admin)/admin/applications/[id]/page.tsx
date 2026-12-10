@@ -380,11 +380,15 @@ const ApplicationDetailPage = async ({
         amount_paise: number
         status: string
         razorpay_order_id: string | null
+        offline_payment_method: string | null
+        offline_reference_number: string | null
+        offline_remarks: string | null
         created_at: string
         updated_at: string
       }>
     >(
-      `SELECT id, purpose, amount_paise, status, razorpay_order_id, created_at, updated_at
+      `SELECT id, purpose, amount_paise, status, razorpay_order_id,
+              offline_payment_method, offline_reference_number, offline_remarks, created_at, updated_at
        FROM payments
        WHERE application_id = ?
        ORDER BY id ASC`,

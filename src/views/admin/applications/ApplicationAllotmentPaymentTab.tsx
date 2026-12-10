@@ -63,6 +63,9 @@ type Props = {
     amount_paise: number
     status: string
     razorpay_order_id: string | null
+    offline_payment_method: string | null
+    offline_reference_number: string | null
+    offline_remarks: string | null
     created_at: string
     updated_at: string
   } | null
@@ -478,7 +481,13 @@ export default function ApplicationAllotmentPaymentTab({
               </span>
             </div>
             <CardTitle className='text-sm font-bold text-slate-900'>
-              {payment?.razorpay_order_id ? 'Razorpay Order Created' : isFree ? 'Exempt from Payment' : 'Order Not Generated'}
+              {payment?.offline_payment_method
+                ? 'Offline / Cash Payment'
+                : payment?.razorpay_order_id
+                  ? 'Razorpay Order Created'
+                  : isFree
+                    ? 'Exempt from Payment'
+                    : 'Order Not Generated'}
             </CardTitle>
             <CardDescription className='text-xs'>
               {payment?.updated_at
@@ -524,6 +533,31 @@ export default function ApplicationAllotmentPaymentTab({
                 )}
               </div>
             </div>
+
+            {payment?.offline_payment_method && (
+              <div className='rounded-md border border-emerald-200 bg-emerald-50/60 p-2 space-y-1'>
+                <div className='flex items-center justify-between'>
+                  <span className='text-muted-foreground text-[11px]'>Payment Method:</span>
+                  <Badge className='border-emerald-300 bg-emerald-100 text-emerald-900 text-[11px]'>
+                    {payment.offline_payment_method}
+                  </Badge>
+                </div>
+                {payment.offline_reference_number && (
+                  <p className='flex justify-between gap-2'>
+                    <span className='text-muted-foreground text-[11px]'>Ref/Receipt:</span>
+                    <span className='font-mono font-medium text-slate-800 text-[11px] truncate'>
+                      {payment.offline_reference_number}
+                    </span>
+                  </p>
+                )}
+                {payment.offline_remarks && (
+                  <p className='text-[11px] text-slate-700'>
+                    <span className='text-muted-foreground'>Remarks: </span>
+                    {payment.offline_remarks}
+                  </p>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

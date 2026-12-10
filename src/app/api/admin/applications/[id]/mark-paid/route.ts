@@ -53,13 +53,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       }
 
       await tx(
-        `INSERT INTO payments (application_id, purpose, amount_paise, status, razorpay_order_id)
-         VALUES (?, 'pay_now', ?, 'success', ?)
+        `INSERT INTO payments (application_id, purpose, amount_paise, status, razorpay_order_id, offline_payment_method, offline_reference_number, offline_remarks)
+         VALUES (?, 'pay_now', ?, 'success', ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE
            amount_paise = VALUES(amount_paise),
            status = 'success',
-           razorpay_order_id = VALUES(razorpay_order_id)`,
-        [applicationId, amountPaise, offlinePaymentRef]
+           razorpay_order_id = VALUES(razorpay_order_id),
+           offline_payment_method = VALUES(offline_payment_method),
+           offline_reference_number = VALUES(offline_reference_number),
+           offline_remarks = VALUES(offline_remarks)`,
+        [applicationId, amountPaise, offlinePaymentRef, paymentMethod, referenceNumber || null, remarks || null]
       )
 
       await tx(`UPDATE applications SET status = 'allotted' WHERE id = ? AND status = 'payment_required'`, [applicationId])
