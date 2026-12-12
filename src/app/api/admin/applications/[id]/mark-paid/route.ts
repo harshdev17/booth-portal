@@ -89,15 +89,34 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (!wasAlreadyAllotted) {
         await tx(`UPDATE applications SET status = 'allotted' WHERE id = ? AND status = 'payment_required'`, [applicationId])
         await tx(`UPDATE shop_units SET status = 'allotted' WHERE allotted_to_application_id = ?`, [applicationId])
-        await tx(
-          `UPDATE direct_allotments
-           SET payment_status = 'paid',
-               notes = CASE WHEN notes IS NULL OR notes = '' THEN ? ELSE CONCAT(notes, '\n', ?) END
-           WHERE application_id = ?`,
-          [auditNote, auditNote, applicationId]
-        )
+        if (noPaymentRecorded) {
+          await tx(
+            `UPDATE direct_allotments
+             SET payment_status = 'not_required', payment_amount_paise = 0
+             WHERE application_id = ?`,
+            [applicationId]
+          )
+        } else {
+          await tx(
+            `UPDATE direct_allotments
+             SET payment_status = 'paid',
+                 notes = CASE WHEN notes IS NULL OR notes = '' THEN ? ELSE CONCAT(notes, '\n', ?) END
+             WHERE application_id = ?`,
+            [auditNote, auditNote, applicationId]
+          )
+        }
         await tx(
           `UPDATE draw_allocations SET status = 'confirmed' WHERE application_id = ? AND allocation_type = 'allotted'`,
+          [applicationId]
+        )
+      } else if (noPaymentRecorded) {
+        // Retroactively recording "no payment" against an application that's
+        // already allotted (e.g. its direct_allotments row still carries a
+        // stale 'paid'/amount from before) — clear it the same way.
+        await tx(
+          `UPDATE direct_allotments
+           SET payment_status = 'not_required', payment_amount_paise = 0
+           WHERE application_id = ?`,
           [applicationId]
         )
       }
