@@ -176,11 +176,10 @@ export default function ApplicationAllotmentPaymentTab({
 
       setMarkPaidOpen(false)
       setMessage(
-        noPaymentRecorded
-          ? 'Marked as allotted — no payment recorded. Refreshing...'
-          : 'Payment marked as Paid! Stall has been allotted. Refreshing...'
+        noPaymentRecorded ? 'Marked as allotted — no payment recorded.' : 'Payment marked as Paid! Stall has been allotted.'
       )
-      setTimeout(() => router.refresh(), 1200)
+      router.refresh()
+      setTimeout(() => setMessage(null), 4000)
     } catch {
       setError('Failed to communicate with server.')
     } finally {
@@ -208,8 +207,9 @@ export default function ApplicationAllotmentPaymentTab({
         return
       }
 
-      setMessage('Offline payment reverted! Application is back to Payment Required. Refreshing...')
-      setTimeout(() => router.refresh(), 1200)
+      setMessage('Offline payment reverted! Application is back to Payment Required.')
+      router.refresh()
+      setTimeout(() => setMessage(null), 4000)
     } catch {
       setError('Failed to communicate with server.')
     } finally {
@@ -244,11 +244,10 @@ export default function ApplicationAllotmentPaymentTab({
 
       setMarkFeePaidOpen(false)
       setMessage(
-        feeNoPaymentRecorded
-          ? 'Marked — no participation fee payment recorded. Refreshing...'
-          : 'Participation fee marked as Paid. Refreshing...'
+        feeNoPaymentRecorded ? 'Marked — no participation fee payment recorded.' : 'Participation fee marked as Paid.'
       )
-      setTimeout(() => router.refresh(), 1200)
+      router.refresh()
+      setTimeout(() => setMessage(null), 4000)
     } catch {
       setFeeError('Failed to communicate with server.')
     } finally {
@@ -276,8 +275,9 @@ export default function ApplicationAllotmentPaymentTab({
         return
       }
 
-      setMessage('Participation fee payment reverted. Refreshing...')
-      setTimeout(() => router.refresh(), 1200)
+      setMessage('Participation fee payment reverted.')
+      router.refresh()
+      setTimeout(() => setMessage(null), 4000)
     } catch {
       setError('Failed to communicate with server.')
     } finally {
@@ -438,8 +438,9 @@ export default function ApplicationAllotmentPaymentTab({
         return
       }
 
-      setMessage('Allotment cancelled successfully! Refreshing page...')
-      setTimeout(() => router.refresh(), 1200)
+      setMessage('Allotment cancelled successfully!')
+      router.refresh()
+      setTimeout(() => setMessage(null), 4000)
     } catch {
       setError('Failed to communicate with server.')
     } finally {
