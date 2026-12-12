@@ -376,7 +376,7 @@ const ApplicationDetailPage = async ({
     const paymentRows = await q<
       Array<{
         id: number
-        purpose: 'registration' | 'pay_now'
+        purpose: 'registration' | 'pay_now' | 'auction_fee' | 'auction_final'
         amount_paise: number
         status: string
         razorpay_order_id: string | null
@@ -395,7 +395,7 @@ const ApplicationDetailPage = async ({
       Array<{
         id: number
         payment_id: number
-        purpose: 'registration' | 'pay_now'
+        purpose: 'registration' | 'pay_now' | 'auction_fee' | 'auction_final'
         type: string
         amount_paise: number
         razorpay_order_id: string | null
@@ -855,6 +855,17 @@ const ApplicationDetailPage = async ({
   const allotmentPayment = paymentRows.find(p => p.purpose === 'pay_now') ?? null
   const registrationTransactions = transactionRows.filter(t => t.purpose === 'registration')
   const allotmentTransactions = transactionRows.filter(t => t.purpose === 'pay_now')
+
+  // Auction-method categories ("Refreshment and Ice Cream", etc.) collect a
+  // separate Participation Fee (purpose 'auction_fee') ahead of the Base Bid
+  // (collected via the normal 'pay_now' allotment payment) — previously this
+  // tab only ever read 'pay_now', so a participation fee that had already
+  // been paid showed nowhere on the application, even though the combined
+  // "Allotment Amount" card quoted it in its description text (confirmed
+  // live, 2026-12-12: IGM-2026-938480's ₹50,000 participation fee, already
+  // paid via Razorpay, had no status/order of its own visible anywhere).
+  const auctionParticipationPayment = paymentRows.find(p => p.purpose === 'auction_fee') ?? null
+  const auctionParticipationTransactions = transactionRows.filter(t => t.purpose === 'auction_fee')
   const drawAllocationRow = drawAllocationRows[0] ?? null
 
   // Application-level query history (queryApplicationAction's own audit
@@ -1471,6 +1482,8 @@ const ApplicationDetailPage = async ({
               allotmentAmountNote={app.allotment_amount_note}
               payment={allotmentPayment}
               transactions={allotmentTransactions}
+              auctionParticipationPayment={auctionParticipationPayment}
+              auctionParticipationTransactions={auctionParticipationTransactions}
               drawAllocation={drawAllocationRow}
               canSendReminder={!!permissions?.has('payment:reminder')}
               allotmentLetterReleasedAt={app.allotment_letter_released_at}

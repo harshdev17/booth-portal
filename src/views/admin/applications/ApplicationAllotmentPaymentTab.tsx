@@ -67,6 +67,15 @@ type Props = {
     updated_at: string
   } | null
   transactions: TransactionItem[]
+  auctionParticipationPayment?: {
+    id: number
+    amount_paise: number
+    status: string
+    razorpay_order_id: string | null
+    created_at: string
+    updated_at: string
+  } | null
+  auctionParticipationTransactions?: TransactionItem[]
   drawAllocation?: DrawAllocationInfo
   canSendReminder: boolean
   allotmentLetterReleasedAt: string | null
@@ -84,6 +93,8 @@ export default function ApplicationAllotmentPaymentTab({
   allotmentAmountNote,
   payment,
   transactions,
+  auctionParticipationPayment,
+  auctionParticipationTransactions = [],
   drawAllocation,
   canSendReminder,
   allotmentLetterReleasedAt,
@@ -200,6 +211,16 @@ export default function ApplicationAllotmentPaymentTab({
   // Successful transaction info
   const successfulTx = transactions.find(t => t.type === 'checkout_success' || t.type === 'webhook_confirmed')
   const razorpayPaymentId = successfulTx?.razorpay_payment_id || null
+
+  // Auction-method categories collect a separate Participation Fee ahead of
+  // the Base Bid (shown above as "Allotment Amount") — this card is only
+  // rendered for those categories, and only once the fee actually exists.
+  const isAuction = selectionMethod === 'auction'
+  const participationFeePaid = auctionParticipationPayment?.status === 'success' || auctionParticipationPayment?.status === 'paid'
+  const participationSuccessfulTx = auctionParticipationTransactions.find(
+    t => t.type === 'checkout_success' || t.type === 'webhook_confirmed'
+  )
+  const participationRazorpayPaymentId = participationSuccessfulTx?.razorpay_payment_id || null
 
   const copyToClipboard = async (text: string, type: 'link' | 'order' | 'payment') => {
     try {
@@ -370,6 +391,49 @@ export default function ApplicationAllotmentPaymentTab({
           )}
         </div>
       </div>
+
+      {/* Auction Participation Fee (separate from the Base Bid/Allotment Amount below) */}
+      {isAuction && auctionParticipationPayment && (
+        <Card className='border-slate-200 shadow-xs'>
+          <CardHeader className='pb-2'>
+            <div className='flex items-center justify-between'>
+              <div className='flex items-center gap-1.5'>
+                <CreditCardIcon className='size-4 text-[#8c5711]' />
+                <span className='text-xs font-bold uppercase tracking-wider text-muted-foreground'>
+                  Auction Participation Fee
+                </span>
+              </div>
+              {participationFeePaid ? (
+                <Badge className='border-emerald-300 bg-emerald-50 text-emerald-800'>
+                  <CheckCircle2Icon className='mr-1 size-3 text-emerald-600' />
+                  Paid
+                </Badge>
+              ) : (
+                <Badge className='border-amber-300 bg-amber-50 text-amber-800'>
+                  <ClockIcon className='mr-1 size-3 text-amber-600' />
+                  Payment Due
+                </Badge>
+              )}
+            </div>
+            <CardTitle className='text-2xl font-extrabold text-[#0c2847] pt-1'>
+              ₹{(auctionParticipationPayment.amount_paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </CardTitle>
+            <CardDescription className='text-xs'>
+              Collected before the auction to confirm participation — separate from the Base Bid shown below.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className='pt-1 grid gap-x-6 gap-y-1 text-xs text-muted-foreground sm:grid-cols-2'>
+            <p className='flex justify-between sm:block'>
+              <span>Order ID:</span>
+              <span className='font-mono font-medium text-slate-800'>{auctionParticipationPayment.razorpay_order_id || '—'}</span>
+            </p>
+            <p className='flex justify-between sm:block'>
+              <span>Payment ID:</span>
+              <span className='font-mono font-medium text-slate-800'>{participationRazorpayPaymentId || '—'}</span>
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Summary Cards Grid */}
       <div className='grid grid-cols-1 gap-4 md:grid-cols-3'>
