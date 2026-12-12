@@ -24,7 +24,6 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -129,7 +128,6 @@ export default function ApplicationAllotmentPaymentTab({
   const [referenceNumber, setReferenceNumber] = useState('')
   const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [paymentRemarks, setPaymentRemarks] = useState('')
-  const [paymentCountInReports, setPaymentCountInReports] = useState(true)
   const [noPaymentRecorded, setNoPaymentRecorded] = useState(false)
   const [letterReleased, setLetterReleased] = useState(Boolean(allotmentLetterReleasedAt))
 
@@ -142,7 +140,6 @@ export default function ApplicationAllotmentPaymentTab({
   )
   const [feeReferenceNumber, setFeeReferenceNumber] = useState('')
   const [feeRemarks, setFeeRemarks] = useState('')
-  const [feeCountInReports, setFeeCountInReports] = useState(true)
   const [feeNoPaymentRecorded, setFeeNoPaymentRecorded] = useState(false)
   const [feeError, setFeeError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -163,7 +160,7 @@ export default function ApplicationAllotmentPaymentTab({
           paymentDate,
           referenceNumber: referenceNumber.trim(),
           remarks: paymentRemarks.trim(),
-          countInReports: paymentCountInReports,
+          countInReports: true,
           noPaymentRecorded
         })
       })
@@ -231,7 +228,7 @@ export default function ApplicationAllotmentPaymentTab({
           amountRupees: Number(feeAmountRupees || 0),
           referenceNumber: feeReferenceNumber.trim(),
           remarks: feeRemarks.trim(),
-          countInReports: feeCountInReports,
+          countInReports: true,
           noPaymentRecorded: feeNoPaymentRecorded
         })
       })
@@ -1125,21 +1122,6 @@ export default function ApplicationAllotmentPaymentTab({
                   />
                 </div>
 
-                <div className='flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5'>
-                  <Checkbox
-                    id='tab-offline-count-in-reports'
-                    checked={paymentCountInReports}
-                    onCheckedChange={checked => setPaymentCountInReports(checked === true)}
-                    className='mt-0.5'
-                  />
-                  <Label htmlFor='tab-offline-count-in-reports' className='text-xs font-normal leading-snug'>
-                    Count this payment in reports, totals, and the Payments list.
-                    <span className='block text-muted-foreground'>
-                      Uncheck if this payment should only show a note on this page (e.g. still awaiting bank
-                      confirmation) and stay out of dashboard/report totals.
-                    </span>
-                  </Label>
-                </div>
               </>
             )}
 
@@ -1244,21 +1226,6 @@ export default function ApplicationAllotmentPaymentTab({
                   />
                 </div>
 
-                <div className='flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5'>
-                  <Checkbox
-                    id='fee-offline-count-in-reports'
-                    checked={feeCountInReports}
-                    onCheckedChange={checked => setFeeCountInReports(checked === true)}
-                    className='mt-0.5'
-                  />
-                  <Label htmlFor='fee-offline-count-in-reports' className='text-xs font-normal leading-snug'>
-                    Count this payment in reports, totals, and the Payments list.
-                    <span className='block text-muted-foreground'>
-                      Uncheck if this payment should only show a note on this page (e.g. still awaiting bank
-                      confirmation) and stay out of dashboard/report totals.
-                    </span>
-                  </Label>
-                </div>
               </>
             )}
 
