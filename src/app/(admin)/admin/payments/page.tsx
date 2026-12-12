@@ -74,6 +74,7 @@ const PaymentsAdminPage = async ({
     status?: string
     category?: string
     purpose?: string
+    method?: 'offline' | 'online'
     sort?: string
     dir?: 'asc' | 'desc'
     page?: string
@@ -92,7 +93,7 @@ const PaymentsAdminPage = async ({
   const { countInReports } = await getOfflinePaymentSettings()
   const offlineExclusionSql = countInReports ? '' : `AND NOT (p.${OFFLINE_PAYMENT_MARKER_SQL})`
 
-  const { q, status, category, purpose, sort = 'date', dir = 'desc', page: pageParam, pageSize: pageSizeParam } =
+  const { q, status, category, purpose, method, sort = 'date', dir = 'desc', page: pageParam, pageSize: pageSizeParam } =
     await searchParams
 
   const pageSize = parsePageSize(pageSizeParam, DEFAULT_PAGE_SIZE)
@@ -127,7 +128,15 @@ const PaymentsAdminPage = async ({
     params.push(pattern, pattern, pattern)
   }
 
-  if (!countInReports) {
+  // An explicit method=offline (from clicking a "Payment in Bank" category
+  // card) means the admin WANTS to see exactly those excluded rows, so it
+  // overrides the toggle's own blanket exclusion below rather than fighting
+  // it — the two conditions would otherwise cancel any result out entirely.
+  if (method === 'offline') {
+    conditions.push(`p.${OFFLINE_PAYMENT_MARKER_SQL}`)
+  } else if (method === 'online') {
+    conditions.push(`NOT (p.${OFFLINE_PAYMENT_MARKER_SQL})`)
+  } else if (!countInReports) {
     conditions.push(`NOT (p.${OFFLINE_PAYMENT_MARKER_SQL})`)
   }
 
@@ -233,24 +242,27 @@ const PaymentsAdminPage = async ({
   if (status && status !== 'all') exportQs.set('status', status)
   if (category && category !== 'all') exportQs.set('category', category)
   if (purpose && purpose !== 'all') exportQs.set('purpose', purpose)
+  if (method) exportQs.set('method', method)
 
   const buildUrl = (overrides: {
     q?: string
     status?: string
     category?: string
     purpose?: string
+    method?: 'offline' | 'online' | ''
     sort?: string
     dir?: string
     page?: number
     pageSize?: number | 'all'
   }) => {
     const sp = new URLSearchParams()
-    const merged = { q, status, category, purpose, sort, dir, page, pageSize, ...overrides }
+    const merged = { q, status, category, purpose, method, sort, dir, page, pageSize, ...overrides }
 
     if (merged.q) sp.set('q', merged.q)
     if (merged.status && merged.status !== 'all') sp.set('status', merged.status)
     if (merged.category && merged.category !== 'all') sp.set('category', merged.category)
     if (merged.purpose && merged.purpose !== 'all') sp.set('purpose', merged.purpose)
+    if (merged.method) sp.set('method', merged.method)
     if (merged.sort) sp.set('sort', merged.sort)
     if (merged.dir) sp.set('dir', merged.dir)
     if (merged.pageSize !== DEFAULT_PAGE_SIZE) sp.set('pageSize', String(merged.pageSize))
@@ -368,22 +380,26 @@ const PaymentsAdminPage = async ({
             Allotment Fee Collected by Category
           </p>
           <div className='flex flex-wrap gap-2'>
-            {categoryAllotmentRows.map(row => (
-              <Link
-                key={row.category_slug}
-                href={buildUrl({ category: row.category_slug, page: 1 })}
-                className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
-                  category === row.category_slug
-                    ? 'border-[#0c2847] bg-[#0c2847] text-white'
-                    : 'border-border bg-white text-slate-700 hover:border-[#0c2847]/40 hover:bg-muted'
-                }`}
-              >
-                <span className='block'>{row.category_name}</span>
-                <span className={`block text-sm font-black ${category === row.category_slug ? 'text-white' : 'text-emerald-700'}`}>
-                  ₹{(row.total_amount / 100).toLocaleString('en-IN')}
-                </span>
-              </Link>
-            ))}
+            {categoryAllotmentRows.map(row => {
+              const isActive = category === row.category_slug && !method
+
+              return (
+                <Link
+                  key={row.category_slug}
+                  href={buildUrl({ category: row.category_slug, method: '', page: 1 })}
+                  className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                    isActive
+                      ? 'border-[#0c2847] bg-[#0c2847] text-white'
+                      : 'border-border bg-white text-slate-700 hover:border-[#0c2847]/40 hover:bg-muted'
+                  }`}
+                >
+                  <span className='block'>{row.category_name}</span>
+                  <span className={`block text-sm font-black ${isActive ? 'text-white' : 'text-emerald-700'}`}>
+                    ₹{(row.total_amount / 100).toLocaleString('en-IN')}
+                  </span>
+                </Link>
+              )
+            })}
           </div>
         </div>
       )}
@@ -394,17 +410,26 @@ const PaymentsAdminPage = async ({
             Payment in Bank (Offline/Cash, by Category)
           </p>
           <div className='flex flex-wrap gap-2'>
-            {offlineCategoryRows.map(row => (
-              <div
-                key={row.category_slug}
-                className='rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700'
-              >
-                <span className='block'>{row.category_name}</span>
-                <span className='block text-sm font-black text-slate-800'>
-                  ₹{(row.total_amount / 100).toLocaleString('en-IN')}
-                </span>
-              </div>
-            ))}
+            {offlineCategoryRows.map(row => {
+              const isActive = category === row.category_slug && method === 'offline'
+
+              return (
+                <Link
+                  key={row.category_slug}
+                  href={buildUrl({ category: row.category_slug, method: 'offline', page: 1 })}
+                  className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                    isActive
+                      ? 'border-slate-700 bg-slate-700 text-white'
+                      : 'border-slate-300 bg-slate-50 text-slate-700 hover:border-slate-500 hover:bg-slate-100'
+                  }`}
+                >
+                  <span className='block'>{row.category_name}</span>
+                  <span className={`block text-sm font-black ${isActive ? 'text-white' : 'text-slate-800'}`}>
+                    ₹{(row.total_amount / 100).toLocaleString('en-IN')}
+                  </span>
+                </Link>
+              )
+            })}
           </div>
         </div>
       )}
@@ -479,9 +504,9 @@ const PaymentsAdminPage = async ({
               ))}
             </AutoSubmitSelect>
 
-            {(q || (category && category !== 'all') || (purpose && purpose !== 'all')) && (
+            {(q || (category && category !== 'all') || (purpose && purpose !== 'all') || method) && (
               <Link
-                href={buildUrl({ q: '', category: 'all', purpose: 'all', page: 1 })}
+                href={buildUrl({ q: '', category: 'all', purpose: 'all', method: '', page: 1 })}
                 className='inline-flex items-center justify-center rounded-md border border-input px-3 py-2 text-sm font-medium hover:bg-muted transition'
               >
                 Clear

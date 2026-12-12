@@ -44,6 +44,7 @@ export async function GET(request: NextRequest) {
     const statusParam = request.nextUrl.searchParams.get('status')
     const categoryParam = request.nextUrl.searchParams.get('category')
     const purposeParam = request.nextUrl.searchParams.get('purpose')
+    const methodParam = request.nextUrl.searchParams.get('method')
 
     const conditions: string[] = []
     const params: unknown[] = []
@@ -72,7 +73,15 @@ export async function GET(request: NextRequest) {
 
     const { countInReports } = await getOfflinePaymentSettings()
 
-    if (!countInReports) {
+    // Same override rule as the Payments page itself: an explicit
+    // method=offline/online (from the on-screen filter) always wins over
+    // the toggle's own blanket exclusion, so exporting what's on screen
+    // actually matches what's on screen.
+    if (methodParam === 'offline') {
+      conditions.push(`p.${OFFLINE_PAYMENT_MARKER_SQL}`)
+    } else if (methodParam === 'online') {
+      conditions.push(`NOT (p.${OFFLINE_PAYMENT_MARKER_SQL})`)
+    } else if (!countInReports) {
       conditions.push(`NOT (p.${OFFLINE_PAYMENT_MARKER_SQL})`)
     }
 
