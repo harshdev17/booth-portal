@@ -52,8 +52,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (!app) {
         throw new Error('Application not found.')
       }
-      if (app.status !== 'payment_required') {
-        throw new Error(`Application is currently "${app.status}" — only applications awaiting payment can be marked as paid.`)
+      // 'allotted' is accepted too (not just 'payment_required') so an
+      // already-allotted application (e.g. allotted free/₹0, or allotted via
+      // some other route with no real payment row) can still have an
+      // offline/cash payment recorded against it retroactively — per
+      // explicit request (2026-12-13): "allotted ko bhi kar sakte hai". Its
+      // status/stall/direct_allotment/draw_allocation are already correct in
+      // that case, so those updates below only run for the
+      // 'payment_required' -> 'allotted' transition, not here.
+      const wasAlreadyAllotted = app.status === 'allotted'
+
+      if (app.status !== 'payment_required' && !wasAlreadyAllotted) {
+        throw new Error(`Application is currently "${app.status}" — only applications awaiting payment (or already allotted) can be marked as paid.`)
       }
 
       await tx(
@@ -67,21 +77,23 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         [applicationId, amountPaise, offlinePaymentRef, countInReports ? 1 : 0]
       )
 
-      await tx(`UPDATE applications SET status = 'allotted' WHERE id = ? AND status = 'payment_required'`, [applicationId])
-      await tx(`UPDATE shop_units SET status = 'allotted' WHERE allotted_to_application_id = ?`, [applicationId])
-      await tx(
-        `UPDATE direct_allotments
-         SET payment_status = 'paid',
-             notes = CASE WHEN notes IS NULL OR notes = '' THEN ? ELSE CONCAT(notes, '\n', ?) END
-         WHERE application_id = ?`,
-        [auditNote, auditNote, applicationId]
-      )
-      await tx(
-        `UPDATE draw_allocations SET status = 'confirmed' WHERE application_id = ? AND allocation_type = 'allotted'`,
-        [applicationId]
-      )
+      if (!wasAlreadyAllotted) {
+        await tx(`UPDATE applications SET status = 'allotted' WHERE id = ? AND status = 'payment_required'`, [applicationId])
+        await tx(`UPDATE shop_units SET status = 'allotted' WHERE allotted_to_application_id = ?`, [applicationId])
+        await tx(
+          `UPDATE direct_allotments
+           SET payment_status = 'paid',
+               notes = CASE WHEN notes IS NULL OR notes = '' THEN ? ELSE CONCAT(notes, '\n', ?) END
+           WHERE application_id = ?`,
+          [auditNote, auditNote, applicationId]
+        )
+        await tx(
+          `UPDATE draw_allocations SET status = 'confirmed' WHERE application_id = ? AND allocation_type = 'allotted'`,
+          [applicationId]
+        )
+      }
 
-      return { applicationNumber: app.application_number }
+      return { applicationNumber: app.application_number, wasAlreadyAllotted }
     })
 
     await logAudit({
@@ -98,11 +110,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         referenceNumber: referenceNumber || null,
         remarks: remarks || null,
         offlinePaymentRef,
-        countInReports
+        countInReports,
+        recordedAgainstAlreadyAllotted: result.wasAlreadyAllotted
       }
     })
 
-    await notifyAllotmentPaymentSuccess(applicationId, amountPaise)
+    if (!result.wasAlreadyAllotted) {
+      await notifyAllotmentPaymentSuccess(applicationId, amountPaise)
+    }
 
     return NextResponse.json({ success: true, status: 'allotted' })
   } catch (error) {
