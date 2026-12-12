@@ -27,6 +27,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -68,6 +69,7 @@ type Props = {
     created_at: string
     updated_at: string
   } | null
+  allottedNoPaymentRecorded?: boolean
   transactions: TransactionItem[]
   auctionParticipationFeePaise?: number | null
   auctionParticipationPayment?: {
@@ -96,6 +98,7 @@ export default function ApplicationAllotmentPaymentTab({
   expectedAmountPaise,
   allotmentAmountNote,
   payment,
+  allottedNoPaymentRecorded = false,
   transactions,
   auctionParticipationFeePaise,
   auctionParticipationPayment,
@@ -123,6 +126,7 @@ export default function ApplicationAllotmentPaymentTab({
   const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [paymentRemarks, setPaymentRemarks] = useState('')
   const [paymentCountInReports, setPaymentCountInReports] = useState(true)
+  const [noPaymentRecorded, setNoPaymentRecorded] = useState(false)
   const [letterReleased, setLetterReleased] = useState(Boolean(allotmentLetterReleasedAt))
 
   const [markFeePaidOpen, setMarkFeePaidOpen] = useState(false)
@@ -154,7 +158,8 @@ export default function ApplicationAllotmentPaymentTab({
           paymentDate,
           referenceNumber: referenceNumber.trim(),
           remarks: paymentRemarks.trim(),
-          countInReports: paymentCountInReports
+          countInReports: paymentCountInReports,
+          noPaymentRecorded
         })
       })
 
@@ -165,7 +170,11 @@ export default function ApplicationAllotmentPaymentTab({
       }
 
       setMarkPaidOpen(false)
-      setMessage('Payment marked as Paid! Stall has been allotted. Refreshing...')
+      setMessage(
+        noPaymentRecorded
+          ? 'Marked as allotted — no payment recorded. Refreshing...'
+          : 'Payment marked as Paid! Stall has been allotted. Refreshing...'
+      )
       setTimeout(() => window.location.reload(), 1200)
     } catch {
       setError('Failed to communicate with server.')
@@ -283,7 +292,7 @@ export default function ApplicationAllotmentPaymentTab({
 
   // Status & payment calculation
   const paymentStatus = payment?.status ?? (status === 'allotted' && !expectedAmountPaise ? 'exempt' : 'pending')
-  const isPaid = paymentStatus === 'success' || paymentStatus === 'paid'
+  const isPaid = (paymentStatus === 'success' || paymentStatus === 'paid') || allottedNoPaymentRecorded
   const isFree = (expectedAmountPaise === 0 || allotmentAmountNote?.toLowerCase().includes('free')) && !isPaid
   const isPending = !isPaid && !isFree && hasAllotment
 
@@ -614,15 +623,21 @@ export default function ApplicationAllotmentPaymentTab({
               </span>
               {isPaid ? (
                 <div className='flex items-center gap-1.5'>
-                  <Badge className='border-emerald-300 bg-emerald-50 text-emerald-800'>
-                    <CheckCircle2Icon className='mr-1 size-3 text-emerald-600' />
-                    Fee Paid
-                  </Badge>
-                  {payment?.count_in_reports === 0 && (
+                  {!allottedNoPaymentRecorded && (
+                    <Badge className='border-emerald-300 bg-emerald-50 text-emerald-800'>
+                      <CheckCircle2Icon className='mr-1 size-3 text-emerald-600' />
+                      Fee Paid
+                    </Badge>
+                  )}
+                  {(allottedNoPaymentRecorded || payment?.count_in_reports === 0) && (
                     <Badge
                       variant='outline'
                       className='border-slate-300 bg-slate-50 text-slate-700'
-                      title='Recorded as paid offline/in cash — the admin who marked this payment chose to keep it out of the Payments list, dashboard, and reports.'
+                      title={
+                        allottedNoPaymentRecorded
+                          ? 'No payment was recorded for this allotment — the admin marked it allotted without logging a payment.'
+                          : 'Recorded as paid offline/in cash — the admin who marked this payment chose to keep it out of the Payments list, dashboard, and reports.'
+                      }
                     >
                       Payment in Bank
                     </Badge>
@@ -645,10 +660,12 @@ export default function ApplicationAllotmentPaymentTab({
               )}
             </div>
             <CardTitle className='text-2xl font-extrabold text-[#0c2847] pt-1'>
-              ₹{isFree ? '0.00' : amountRupees}
+              {allottedNoPaymentRecorded ? '—' : `₹${isFree ? '0.00' : amountRupees}`}
             </CardTitle>
             <CardDescription className='text-xs'>
-              {allotmentAmountNote || (isFree ? 'Exempt / Free Stall' : 'Official Booth/Stall Fee (Incl. GST)')}
+              {allottedNoPaymentRecorded
+                ? 'No payment recorded — marked allotted by admin'
+                : allotmentAmountNote || (isFree ? 'Exempt / Free Stall' : 'Official Booth/Stall Fee (Incl. GST)')}
             </CardDescription>
           </CardHeader>
           <CardContent className='pt-1 space-y-1 text-xs text-muted-foreground'>
@@ -1009,78 +1026,99 @@ export default function ApplicationAllotmentPaymentTab({
           </DialogHeader>
 
           <div className='space-y-4 py-2'>
-            <div className='grid gap-1.5'>
-              <Label htmlFor='tab-offline-payment-method'>Payment Method</Label>
-              <select
-                id='tab-offline-payment-method'
-                value={paymentMethod}
-                onChange={e => setPaymentMethod(e.target.value)}
-                className='h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background'
-              >
-                <option value='Cash'>Cash</option>
-                <option value='NEFT / RTGS'>NEFT / RTGS</option>
-                <option value='UPI / Offline'>UPI / Offline</option>
-                <option value='DD / Cheque'>DD / Cheque</option>
-              </select>
-            </div>
-
-            <div className='grid gap-1.5'>
-              <Label htmlFor='tab-offline-amount'>Amount Received (₹)</Label>
-              <Input
-                id='tab-offline-amount'
-                type='number'
-                min='0'
-                value={paidAmountRupees}
-                onChange={e => setPaidAmountRupees(e.target.value)}
+            <div className='flex items-start justify-between gap-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5'>
+              <div>
+                <Label htmlFor='tab-no-payment-recorded' className='text-xs font-semibold leading-snug'>
+                  No payment recorded for this
+                </Label>
+                <p className='text-xs text-muted-foreground mt-0.5'>
+                  Just mark as allotted — no payment row will be saved, and no message will be sent to the
+                  applicant. The table will show &quot;Payment in Bank&quot; instead of &quot;Free Allotment&quot;.
+                </p>
+              </div>
+              <Switch
+                id='tab-no-payment-recorded'
+                checked={noPaymentRecorded}
+                onCheckedChange={setNoPaymentRecorded}
               />
             </div>
 
-            <div className='grid gap-1.5'>
-              <Label htmlFor='tab-offline-date'>Payment Date</Label>
-              <Input
-                id='tab-offline-date'
-                type='date'
-                value={paymentDate}
-                onChange={e => setPaymentDate(e.target.value)}
-              />
-            </div>
+            {!noPaymentRecorded && (
+              <>
+                <div className='grid gap-1.5'>
+                  <Label htmlFor='tab-offline-payment-method'>Payment Method</Label>
+                  <select
+                    id='tab-offline-payment-method'
+                    value={paymentMethod}
+                    onChange={e => setPaymentMethod(e.target.value)}
+                    className='h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background'
+                  >
+                    <option value='Cash'>Cash</option>
+                    <option value='NEFT / RTGS'>NEFT / RTGS</option>
+                    <option value='UPI / Offline'>UPI / Offline</option>
+                    <option value='DD / Cheque'>DD / Cheque</option>
+                  </select>
+                </div>
 
-            <div className='grid gap-1.5'>
-              <Label htmlFor='tab-offline-ref'>Reference / Receipt No. (optional)</Label>
-              <Input
-                id='tab-offline-ref'
-                value={referenceNumber}
-                onChange={e => setReferenceNumber(e.target.value)}
-                placeholder='e.g. Receipt #1042 / Cash Voucher / UTR'
-              />
-            </div>
+                <div className='grid gap-1.5'>
+                  <Label htmlFor='tab-offline-amount'>Amount Received (₹)</Label>
+                  <Input
+                    id='tab-offline-amount'
+                    type='number'
+                    min='0'
+                    value={paidAmountRupees}
+                    onChange={e => setPaidAmountRupees(e.target.value)}
+                  />
+                </div>
 
-            <div className='grid gap-1.5'>
-              <Label htmlFor='tab-offline-remarks'>Remarks (optional)</Label>
-              <Textarea
-                id='tab-offline-remarks'
-                rows={2}
-                value={paymentRemarks}
-                onChange={e => setPaymentRemarks(e.target.value)}
-                placeholder='e.g. Received cash at counter'
-              />
-            </div>
+                <div className='grid gap-1.5'>
+                  <Label htmlFor='tab-offline-date'>Payment Date</Label>
+                  <Input
+                    id='tab-offline-date'
+                    type='date'
+                    value={paymentDate}
+                    onChange={e => setPaymentDate(e.target.value)}
+                  />
+                </div>
 
-            <div className='flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5'>
-              <Checkbox
-                id='tab-offline-count-in-reports'
-                checked={paymentCountInReports}
-                onCheckedChange={checked => setPaymentCountInReports(checked === true)}
-                className='mt-0.5'
-              />
-              <Label htmlFor='tab-offline-count-in-reports' className='text-xs font-normal leading-snug'>
-                Count this payment in reports, totals, and the Payments list.
-                <span className='block text-muted-foreground'>
-                  Uncheck if this payment should only show a note on this page (e.g. still awaiting bank
-                  confirmation) and stay out of dashboard/report totals.
-                </span>
-              </Label>
-            </div>
+                <div className='grid gap-1.5'>
+                  <Label htmlFor='tab-offline-ref'>Reference / Receipt No. (optional)</Label>
+                  <Input
+                    id='tab-offline-ref'
+                    value={referenceNumber}
+                    onChange={e => setReferenceNumber(e.target.value)}
+                    placeholder='e.g. Receipt #1042 / Cash Voucher / UTR'
+                  />
+                </div>
+
+                <div className='grid gap-1.5'>
+                  <Label htmlFor='tab-offline-remarks'>Remarks (optional)</Label>
+                  <Textarea
+                    id='tab-offline-remarks'
+                    rows={2}
+                    value={paymentRemarks}
+                    onChange={e => setPaymentRemarks(e.target.value)}
+                    placeholder='e.g. Received cash at counter'
+                  />
+                </div>
+
+                <div className='flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5'>
+                  <Checkbox
+                    id='tab-offline-count-in-reports'
+                    checked={paymentCountInReports}
+                    onCheckedChange={checked => setPaymentCountInReports(checked === true)}
+                    className='mt-0.5'
+                  />
+                  <Label htmlFor='tab-offline-count-in-reports' className='text-xs font-normal leading-snug'>
+                    Count this payment in reports, totals, and the Payments list.
+                    <span className='block text-muted-foreground'>
+                      Uncheck if this payment should only show a note on this page (e.g. still awaiting bank
+                      confirmation) and stay out of dashboard/report totals.
+                    </span>
+                  </Label>
+                </div>
+              </>
+            )}
 
             {error && (
               <p className='rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700'>
@@ -1100,7 +1138,7 @@ export default function ApplicationAllotmentPaymentTab({
               className='bg-emerald-600 hover:bg-emerald-700 text-white'
             >
               {markingPaid && <Loader2Icon className='mr-2 size-4 animate-spin' />}
-              {markingPaid ? 'Processing...' : 'Confirm & Mark as Paid'}
+              {markingPaid ? 'Processing...' : noPaymentRecorded ? 'Mark as Allotted (No Payment)' : 'Confirm & Mark as Paid'}
             </Button>
           </DialogFooter>
         </DialogContent>

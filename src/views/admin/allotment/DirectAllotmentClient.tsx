@@ -56,6 +56,7 @@ type Existing = {
   applicationNumber: string | null
   paymentAmountPaise: number
   paymentStatus: string
+  allottedNoPaymentRecorded?: boolean
 }
 
 export default function DirectAllotmentClient({
@@ -1010,7 +1011,7 @@ export default function DirectAllotmentClient({
                       <div className='flex items-center gap-1.5'>
                         {item.paymentAmountPaise === 0 ? (
                           <Badge variant='outline' className='border-emerald-300 bg-emerald-50 text-emerald-800 text-[11px]'>
-                            Free Allotment
+                            {item.allottedNoPaymentRecorded ? 'Payment in Bank' : 'Free Allotment'}
                           </Badge>
                         ) : item.paymentStatus === 'paid' ? (
                           <Badge variant='outline' className='border-emerald-300 bg-emerald-50 text-emerald-800 text-[11px]'>

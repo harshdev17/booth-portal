@@ -106,6 +106,8 @@ export type ShopUnitRowData = {
   cancelReason?: string | null
   allotmentPaymentDeadlineAt?: string | null
   isPaymentOverdue?: boolean
+  /** Admin deliberately recorded no payment row for this allotment — show "Payment in Bank" instead of "Free Allotment" (migration 0105). */
+  allottedNoPaymentRecorded?: boolean
   allotteeOrganisationName?: string | null
   allotteeRepresentativeName?: string | null
   allotteeFatherName?: string | null
@@ -668,7 +670,8 @@ const InventoryTable = ({
           paymentAmountPaise: apiSide.applicationId ? sourceRow?.paymentAmountPaise : null,
           isCancelled: apiSide.applicationId ? sourceRow?.isCancelled : false,
           cancelReason: apiSide.applicationId ? sourceRow?.cancelReason : null,
-          isPaymentOverdue: apiSide.applicationId ? sourceRow?.isPaymentOverdue : false
+          isPaymentOverdue: apiSide.applicationId ? sourceRow?.isPaymentOverdue : false,
+          allottedNoPaymentRecorded: apiSide.applicationId ? sourceRow?.allottedNoPaymentRecorded : false
         })
 
         // `second`'s old allotment-related fields now belong to `first`'s
@@ -3323,7 +3326,7 @@ const InventoryTable = ({
                         if (!row.isPaymentOverdue && !amount && row.status === 'allotted') {
                           return (
                             <Badge className='bg-slate-600 text-white text-[10px] px-1.5 py-0 w-fit font-medium'>
-                              Free Allotment
+                              {row.allottedNoPaymentRecorded ? 'Payment in Bank' : 'Free Allotment'}
                             </Badge>
                           )
                         }

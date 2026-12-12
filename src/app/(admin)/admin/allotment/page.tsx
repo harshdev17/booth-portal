@@ -36,7 +36,8 @@ const ShopAllotmentPage = async () => {
       application_number: string | null
       payment_amount_paise: number
       payment_status: string
-    }>>(`SELECT da.id, da.application_id, c.name AS category_name, su.stall_number, da.allottee_name, da.contact_person, da.mobile_number, da.allotted_at, da.application_number, da.payment_amount_paise, da.payment_status FROM direct_allotments da JOIN categories c ON c.id = da.category_id JOIN shop_units su ON su.id = da.shop_unit_id WHERE da.status = 'active' ORDER BY da.allotted_at DESC`)
+      allotted_no_payment_recorded: number | boolean | null
+    }>>(`SELECT da.id, da.application_id, c.name AS category_name, su.stall_number, da.allottee_name, da.contact_person, da.mobile_number, da.allotted_at, da.application_number, da.payment_amount_paise, da.payment_status, a.allotted_no_payment_recorded FROM direct_allotments da JOIN categories c ON c.id = da.category_id JOIN shop_units su ON su.id = da.shop_unit_id LEFT JOIN applications a ON a.id = da.application_id WHERE da.status = 'active' ORDER BY da.allotted_at DESC`)
   ])
 
   return (
@@ -71,7 +72,8 @@ const ShopAllotmentPage = async () => {
           allottedAt: item.allotted_at,
           applicationNumber: item.application_number,
           paymentAmountPaise: item.payment_amount_paise,
-          paymentStatus: item.payment_status
+          paymentStatus: item.payment_status,
+          allottedNoPaymentRecorded: Boolean(item.allotted_no_payment_recorded)
         }))}
       />
     </div>

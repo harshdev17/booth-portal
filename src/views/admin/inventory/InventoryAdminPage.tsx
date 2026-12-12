@@ -37,6 +37,7 @@ type ShopUnitRow = {
   payment_status: string | null
   payment_amount_paise: number | null
   payment_date: string | null
+  allotted_no_payment_recorded: number | boolean | null
 
   // Latest payment amount per purpose, for the CSV export's per-category
   // payment columns (Allotment Payment / Auction Participation Payment /
@@ -140,6 +141,7 @@ export default async function InventoryAdminPage() {
               su.status,
               COALESCE(a.application_number, da.application_number, da.allottee_name) AS application_number,
               COALESCE(a.id, da.application_id) AS application_id,
+              a.allotted_no_payment_recorded,
               -- Allottee details for CSV export (and any future detail view)
               -- — draw/auction allotments come from applications, direct
               -- allotments from direct_allotments; never the full Aadhaar
@@ -424,6 +426,7 @@ export default async function InventoryAdminPage() {
     cancelReason: row.cancel_reason,
     allotmentPaymentDeadlineAt: row.allotment_payment_deadline_at,
     isPaymentOverdue: Boolean(row.is_payment_overdue),
+    allottedNoPaymentRecorded: Boolean(row.allotted_no_payment_recorded),
     createdAt: row.created_at,
     allotteeOrganisationName: row.allottee_organisation_name,
     allotteeRepresentativeName: row.allottee_representative_name,

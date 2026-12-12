@@ -64,6 +64,7 @@ type ApplicationRow = {
   fee_amount_paise: number
   gst_percent: number
   allotment_amount_note: string | null
+  allotted_no_payment_recorded: number
   auction_participation_fee_paise: number | null
   allotment_letter_released_at: string | null
   shop_option_label: string | null
@@ -151,7 +152,7 @@ const ApplicationDetailPage = async ({
   const connectionAPromise = withPooledConnection(async q => {
     const rows = await q<ApplicationRow[]>(
       `SELECT a.id, a.application_number, a.status, a.email, a.organisation_name, a.representative_name,
-              a.allotment_letter_released_at,
+              a.allotment_letter_released_at, a.allotted_no_payment_recorded,
               a.father_name, a.police_station_name, a.police_station_address,
               a.aadhaar_last4, a.aadhaar_ciphertext, a.address, a.state, a.district, a.pin_code, a.mobile_number,
               a.alternate_mobile, a.work_purpose, a.achievement_experience, a.remarks, a.submitted_at, a.created_at,
@@ -1484,6 +1485,7 @@ const ApplicationDetailPage = async ({
               expectedAmountPaise={app.allotment_amount_paise}
               allotmentAmountNote={app.allotment_amount_note}
               payment={allotmentPayment}
+              allottedNoPaymentRecorded={Boolean(app.allotted_no_payment_recorded)}
               transactions={allotmentTransactions}
               auctionParticipationFeePaise={app.auction_participation_fee_paise}
               auctionParticipationPayment={auctionParticipationPayment}
