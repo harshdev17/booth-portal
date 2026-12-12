@@ -3299,6 +3299,18 @@ const InventoryTable = ({
                   <TableCell>
                     <div className='flex flex-col gap-1'>
                       {(() => {
+                        // An explicit "no payment recorded" admin flag always wins over
+                        // whatever EMD/category fee the stall happens to carry — the whole
+                        // point of the flag is that no money was tracked for THIS allotment,
+                        // regardless of what the stall's normal fee would otherwise be.
+                        if (row.allottedNoPaymentRecorded && row.status === 'allotted') {
+                          return (
+                            <Badge className='bg-slate-600 text-white text-[10px] px-1.5 py-0 w-fit font-medium'>
+                              Payment in Bank
+                            </Badge>
+                          )
+                        }
+
                         const amount =
                           row.emdAmountPaise && row.emdAmountPaise > 0
                             ? row.emdAmountPaise
@@ -3309,7 +3321,7 @@ const InventoryTable = ({
                         if (!row.isPaymentOverdue && !amount && row.status === 'allotted') {
                           return (
                             <Badge className='bg-slate-600 text-white text-[10px] px-1.5 py-0 w-fit font-medium'>
-                              {row.allottedNoPaymentRecorded ? 'Payment in Bank' : 'Free Allotment'}
+                              Free Allotment
                             </Badge>
                           )
                         }
