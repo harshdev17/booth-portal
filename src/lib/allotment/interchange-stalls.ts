@@ -186,7 +186,19 @@ export async function interchangeStalls(params: InterchangeStallsParams): Promis
     // Repoint any active direct_allotments row so it still tracks its
     // applicant's new physical stall (the row's own category_id does not
     // change — the applicant's category travelled with them to the stall
-    // that now carries it, as explained above).
+    // that now carries it, as explained above). The two UPDATEs below are
+    // verified by re-reading afterward (rather than trusting them silently)
+    // because a stall-7-style stale-linkage case (confirmed live,
+    // 2026-12-08) and a stall-504-style one (confirmed live, 2026-12-12)
+    // both slipped through with this exact repoint logic in place, no error
+    // surfaced either time, and the live row genuinely never moved — if that
+    // happens again this now fails loudly instead of leaving Inventory
+    // showing a stale application/badge on a freed stall.
+    const activeBefore = await tx<Array<{ id: number; shop_unit_id: number }>>(
+      `SELECT id, shop_unit_id FROM direct_allotments WHERE shop_unit_id IN (?, ?) AND status = 'active'`,
+      [first.id, second.id]
+    )
+
     await tx(`UPDATE direct_allotments SET shop_unit_id = ? WHERE shop_unit_id = ? AND status = 'active'`, [
       second.id,
       first.id
@@ -195,6 +207,17 @@ export async function interchangeStalls(params: InterchangeStallsParams): Promis
       first.id,
       second.id
     ])
+
+    for (const row of activeBefore) {
+      const expectedShopUnitId = row.shop_unit_id === first.id ? second.id : first.id
+      const [moved] = await tx<Array<{ shop_unit_id: number }>>(`SELECT shop_unit_id FROM direct_allotments WHERE id = ?`, [row.id])
+
+      if (!moved || moved.shop_unit_id !== expectedShopUnitId) {
+        throw new Error(
+          `Interchange aborted: direct_allotments row ${row.id} did not move to shop_unit ${expectedShopUnitId} as expected. Nothing was changed — retry, or check for a concurrent edit.`
+        )
+      }
+    }
 
     const categoryNames = await tx<Array<{ id: number; name: string }>>(
       `SELECT id, name FROM categories WHERE id IN (?, ?)`,
