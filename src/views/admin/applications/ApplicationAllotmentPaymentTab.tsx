@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import {
   BanIcon,
   BellRingIcon,
@@ -110,6 +111,7 @@ export default function ApplicationAllotmentPaymentTab({
   allotmentLetterReleasedAt,
   canReleaseAllotmentLetter
 }: Props) {
+  const router = useRouter()
   const [copiedLink, setCopiedLink] = useState(false)
   const [copiedOrder, setCopiedOrder] = useState(false)
   const [copiedPayment, setCopiedPayment] = useState(false)
@@ -178,7 +180,7 @@ export default function ApplicationAllotmentPaymentTab({
           ? 'Marked as allotted — no payment recorded. Refreshing...'
           : 'Payment marked as Paid! Stall has been allotted. Refreshing...'
       )
-      setTimeout(() => window.location.reload(), 1200)
+      setTimeout(() => router.refresh(), 1200)
     } catch {
       setError('Failed to communicate with server.')
     } finally {
@@ -207,7 +209,7 @@ export default function ApplicationAllotmentPaymentTab({
       }
 
       setMessage('Offline payment reverted! Application is back to Payment Required. Refreshing...')
-      setTimeout(() => window.location.reload(), 1200)
+      setTimeout(() => router.refresh(), 1200)
     } catch {
       setError('Failed to communicate with server.')
     } finally {
@@ -246,7 +248,7 @@ export default function ApplicationAllotmentPaymentTab({
           ? 'Marked — no participation fee payment recorded. Refreshing...'
           : 'Participation fee marked as Paid. Refreshing...'
       )
-      setTimeout(() => window.location.reload(), 1200)
+      setTimeout(() => router.refresh(), 1200)
     } catch {
       setFeeError('Failed to communicate with server.')
     } finally {
@@ -275,7 +277,7 @@ export default function ApplicationAllotmentPaymentTab({
       }
 
       setMessage('Participation fee payment reverted. Refreshing...')
-      setTimeout(() => window.location.reload(), 1200)
+      setTimeout(() => router.refresh(), 1200)
     } catch {
       setError('Failed to communicate with server.')
     } finally {
@@ -437,7 +439,7 @@ export default function ApplicationAllotmentPaymentTab({
       }
 
       setMessage('Allotment cancelled successfully! Refreshing page...')
-      setTimeout(() => window.location.reload(), 1200)
+      setTimeout(() => router.refresh(), 1200)
     } catch {
       setError('Failed to communicate with server.')
     } finally {
