@@ -57,11 +57,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Please select an available booth/stall.' }, { status: 400 })
   }
 
-  const paymentAmountPaise = paymentAmountRupees * 100
-  const isPaymentRequired = paymentAmountPaise > 0
-  const appStatus = isPaymentRequired ? 'payment_required' : 'allotted'
-  const shopStatus = isPaymentRequired ? 'reserved' : 'allotted'
-  const directPaymentStatus = isPaymentRequired ? 'pending' : 'not_required'
+  const requestedPaymentAmountPaise = paymentAmountRupees * 100
 
   try {
     const allotted = await withTransaction(async tx => {
@@ -112,18 +108,27 @@ export async function POST(request: Request) {
 
       if (!unit) throw new Error('This stall is no longer available.')
 
-      const effectivePaymentAmountPaise =
-        paymentAmountPaise > 0
-          ? paymentAmountPaise
+      // Falls back to the stall's/category's own configured fee whenever the
+      // admin's request sends ₹0 — guards against the Stall Amount field
+      // being left/typed at 0 by mistake for a category that actually has a
+      // real fee (confirmed live twice: stall 143/137 within this flow's
+      // earlier sessions, and stall 390/IGM-2026-797026 on 2026-12-12 — this
+      // fallback had already been written here but was never actually wired
+      // into the INSERT/UPDATE statements below, which used the raw
+      // un-fallback-ed request amount instead; that dead-code bug is what
+      // this comment block replaces).
+      const paymentAmountPaise =
+        requestedPaymentAmountPaise > 0
+          ? requestedPaymentAmountPaise
           : unit.emd_amount_paise && unit.emd_amount_paise > 0
             ? unit.emd_amount_paise
             : unit.allotment_amount_paise && unit.allotment_amount_paise > 0
               ? unit.allotment_amount_paise
               : 0
-      const effectiveIsPaymentRequired = effectivePaymentAmountPaise > 0
-      const effectiveAppStatus = effectiveIsPaymentRequired ? 'payment_required' : 'allotted'
-      const effectiveShopStatus = effectiveIsPaymentRequired ? 'reserved' : 'allotted'
-      const effectiveDirectPaymentStatus = effectiveIsPaymentRequired ? 'pending' : 'not_required'
+      const isPaymentRequired = paymentAmountPaise > 0
+      const appStatus = isPaymentRequired ? 'payment_required' : 'allotted'
+      const shopStatus = isPaymentRequired ? 'reserved' : 'allotted'
+      const directPaymentStatus = isPaymentRequired ? 'pending' : 'not_required'
 
       const categoryChanging = unit.category_id !== app.category_id
 
@@ -200,6 +205,7 @@ export async function POST(request: Request) {
         mobileNumber: app.mobile_number,
         email: app.email,
         isPaymentRequired,
+        paymentAmountRupees: Math.round(paymentAmountPaise / 100),
         categoryChanging,
         previousCategoryId: app.category_id,
         newCategoryId: unit.category_id
@@ -218,7 +224,7 @@ export async function POST(request: Request) {
         stallNumber: allotted.stallNumber,
         applicationNumber: allotted.applicationNumber,
         linkedExistingApplication: true,
-        paymentAmountRupees,
+        paymentAmountRupees: allotted.paymentAmountRupees,
         sendNotification: sendNotificationToggle,
         ...(allotted.categoryChanging
           ? { previousCategoryId: allotted.previousCategoryId, newCategoryId: allotted.newCategoryId }
