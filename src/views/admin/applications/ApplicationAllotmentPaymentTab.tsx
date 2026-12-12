@@ -67,6 +67,7 @@ type Props = {
     updated_at: string
   } | null
   transactions: TransactionItem[]
+  auctionParticipationFeePaise?: number | null
   auctionParticipationPayment?: {
     id: number
     amount_paise: number
@@ -93,6 +94,7 @@ export default function ApplicationAllotmentPaymentTab({
   allotmentAmountNote,
   payment,
   transactions,
+  auctionParticipationFeePaise,
   auctionParticipationPayment,
   auctionParticipationTransactions = [],
   drawAllocation,
@@ -118,6 +120,17 @@ export default function ApplicationAllotmentPaymentTab({
   const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [paymentRemarks, setPaymentRemarks] = useState('')
   const [letterReleased, setLetterReleased] = useState(Boolean(allotmentLetterReleasedAt))
+
+  const [markFeePaidOpen, setMarkFeePaidOpen] = useState(false)
+  const [markingFeePaid, setMarkingFeePaid] = useState(false)
+  const [revertingFeePaid, setRevertingFeePaid] = useState(false)
+  const [feePaymentMethod, setFeePaymentMethod] = useState('Cash')
+  const [feeAmountRupees, setFeeAmountRupees] = useState(
+    auctionParticipationFeePaise ? String(Math.round(auctionParticipationFeePaise / 100)) : '0'
+  )
+  const [feeReferenceNumber, setFeeReferenceNumber] = useState('')
+  const [feeRemarks, setFeeRemarks] = useState('')
+  const [feeError, setFeeError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -181,6 +194,68 @@ export default function ApplicationAllotmentPaymentTab({
       setError('Failed to communicate with server.')
     } finally {
       setRevertingPaid(false)
+    }
+  }
+
+  const handleMarkFeeAsPaid = async () => {
+    setFeeError(null)
+    setMessage(null)
+    setMarkingFeePaid(true)
+
+    try {
+      const res = await fetch(`/api/admin/applications/${applicationId}/mark-auction-fee-paid`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          paymentMethod: feePaymentMethod,
+          amountRupees: Number(feeAmountRupees || 0),
+          referenceNumber: feeReferenceNumber.trim(),
+          remarks: feeRemarks.trim()
+        })
+      })
+
+      const data = await res.json()
+      if (!res.ok) {
+        setFeeError(data.error ?? 'Failed to mark participation fee as paid.')
+        return
+      }
+
+      setMarkFeePaidOpen(false)
+      setMessage('Participation fee marked as Paid. Refreshing...')
+      setTimeout(() => window.location.reload(), 1200)
+    } catch {
+      setFeeError('Failed to communicate with server.')
+    } finally {
+      setMarkingFeePaid(false)
+    }
+  }
+
+  const handleRevertFeePayment = async () => {
+    const confirmed = window.confirm(
+      `Are you sure you want to revert the offline/cash participation fee payment for ${applicationNumber}?`
+    )
+    if (!confirmed) return
+
+    setError(null)
+    setMessage(null)
+    setRevertingFeePaid(true)
+
+    try {
+      const res = await fetch(`/api/admin/applications/${applicationId}/revert-auction-fee-payment`, {
+        method: 'POST'
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        setError(data.error ?? 'Failed to revert participation fee payment.')
+        return
+      }
+
+      setMessage('Participation fee payment reverted. Refreshing...')
+      setTimeout(() => window.location.reload(), 1200)
+    } catch {
+      setError('Failed to communicate with server.')
+    } finally {
+      setRevertingFeePaid(false)
     }
   }
 
@@ -392,8 +467,12 @@ export default function ApplicationAllotmentPaymentTab({
         </div>
       </div>
 
-      {/* Auction Participation Fee (separate from the Base Bid/Allotment Amount below) */}
-      {isAuction && auctionParticipationPayment && (
+      {/* Auction Participation Fee (separate from the Base Bid/Allotment Amount below) —
+          shown for every auction-method category even with no payment row yet, since a
+          Direct Allotment of such a category never auto-seeds one (confirmed live,
+          2026-12-12: a "free" direct-allotted Refreshment stall had its participation fee
+          collected offline with no way to record it). */}
+      {isAuction && (
         <Card className='border-slate-200 shadow-xs'>
           <CardHeader className='pb-2'>
             <div className='flex items-center justify-between'>
@@ -411,26 +490,60 @@ export default function ApplicationAllotmentPaymentTab({
               ) : (
                 <Badge className='border-amber-300 bg-amber-50 text-amber-800'>
                   <ClockIcon className='mr-1 size-3 text-amber-600' />
-                  Payment Due
+                  {auctionParticipationPayment ? 'Payment Due' : 'Not Yet Collected'}
                 </Badge>
               )}
             </div>
             <CardTitle className='text-2xl font-extrabold text-[#0c2847] pt-1'>
-              ₹{(auctionParticipationPayment.amount_paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              {auctionParticipationPayment
+                ? `₹${(auctionParticipationPayment.amount_paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                : '—'}
             </CardTitle>
             <CardDescription className='text-xs'>
               Collected before the auction to confirm participation — separate from the Base Bid shown below.
             </CardDescription>
           </CardHeader>
-          <CardContent className='pt-1 grid gap-x-6 gap-y-1 text-xs text-muted-foreground sm:grid-cols-2'>
-            <p className='flex justify-between sm:block'>
-              <span>Order ID:</span>
-              <span className='font-mono font-medium text-slate-800'>{auctionParticipationPayment.razorpay_order_id || '—'}</span>
-            </p>
-            <p className='flex justify-between sm:block'>
-              <span>Payment ID:</span>
-              <span className='font-mono font-medium text-slate-800'>{participationRazorpayPaymentId || '—'}</span>
-            </p>
+          <CardContent className='pt-1 space-y-3'>
+            {auctionParticipationPayment && (
+              <div className='grid gap-x-6 gap-y-1 text-xs text-muted-foreground sm:grid-cols-2'>
+                <p className='flex justify-between sm:block'>
+                  <span>Order ID:</span>
+                  <span className='font-mono font-medium text-slate-800'>{auctionParticipationPayment.razorpay_order_id || '—'}</span>
+                </p>
+                <p className='flex justify-between sm:block'>
+                  <span>Payment ID:</span>
+                  <span className='font-mono font-medium text-slate-800'>{participationRazorpayPaymentId || '—'}</span>
+                </p>
+              </div>
+            )}
+
+            {feeError && <p className='text-xs font-semibold text-destructive'>{feeError}</p>}
+
+            {!participationFeePaid && (
+              <Button
+                type='button'
+                size='sm'
+                variant='default'
+                onClick={() => setMarkFeePaidOpen(true)}
+                className='font-semibold bg-emerald-600 hover:bg-emerald-700 text-white'
+              >
+                <CheckIcon className='size-3.5 mr-1.5' />
+                Mark Participation Fee as Paid (Cash / Offline)
+              </Button>
+            )}
+            {participationFeePaid && auctionParticipationPayment?.razorpay_order_id?.startsWith('OFFLINE-') && (
+              <Button
+                type='button'
+                size='sm'
+                variant='outline'
+                disabled={revertingFeePaid}
+                onClick={handleRevertFeePayment}
+                className='font-semibold border-amber-300 text-amber-800 hover:bg-amber-50'
+              >
+                {revertingFeePaid ? <Loader2Icon className='size-3.5 animate-spin mr-1.5' /> : <RefreshCwIcon className='size-3.5 mr-1.5' />}
+                Revert Offline Payment
+              </Button>
+            )}
           </CardContent>
         </Card>
       )}
@@ -954,6 +1067,88 @@ export default function ApplicationAllotmentPaymentTab({
             >
               {markingPaid && <Loader2Icon className='mr-2 size-4 animate-spin' />}
               {markingPaid ? 'Processing...' : 'Confirm & Mark as Paid'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={markFeePaidOpen} onOpenChange={setMarkFeePaidOpen}>
+        <DialogContent className='sm:max-w-md'>
+          <DialogHeader>
+            <DialogTitle>Mark Participation Fee as Paid</DialogTitle>
+            <DialogDescription>
+              Confirm offline/cash participation fee received for application <strong>{applicationNumber}</strong>. This
+              is independent of the Base Bid/allotment payment and does not change the stall allotment.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className='space-y-4 py-2'>
+            <div className='grid gap-1.5'>
+              <Label htmlFor='fee-offline-payment-method'>Payment Method</Label>
+              <select
+                id='fee-offline-payment-method'
+                value={feePaymentMethod}
+                onChange={e => setFeePaymentMethod(e.target.value)}
+                className='h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background'
+              >
+                <option value='Cash'>Cash</option>
+                <option value='NEFT / RTGS'>NEFT / RTGS</option>
+                <option value='UPI / Offline'>UPI / Offline</option>
+                <option value='DD / Cheque'>DD / Cheque</option>
+              </select>
+            </div>
+
+            <div className='grid gap-1.5'>
+              <Label htmlFor='fee-offline-amount'>Amount Received (₹)</Label>
+              <Input
+                id='fee-offline-amount'
+                type='number'
+                min='0'
+                value={feeAmountRupees}
+                onChange={e => setFeeAmountRupees(e.target.value)}
+              />
+            </div>
+
+            <div className='grid gap-1.5'>
+              <Label htmlFor='fee-offline-ref'>Reference / Receipt No. (optional)</Label>
+              <Input
+                id='fee-offline-ref'
+                value={feeReferenceNumber}
+                onChange={e => setFeeReferenceNumber(e.target.value)}
+                placeholder='e.g. Receipt #1042 / Cash Voucher / UTR'
+              />
+            </div>
+
+            <div className='grid gap-1.5'>
+              <Label htmlFor='fee-offline-remarks'>Remarks (optional)</Label>
+              <Textarea
+                id='fee-offline-remarks'
+                rows={2}
+                value={feeRemarks}
+                onChange={e => setFeeRemarks(e.target.value)}
+                placeholder='e.g. Received cash at counter before direct allotment'
+              />
+            </div>
+
+            {feeError && (
+              <p className='rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700'>
+                {feeError}
+              </p>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button type='button' variant='outline' onClick={() => setMarkFeePaidOpen(false)} disabled={markingFeePaid}>
+              Cancel
+            </Button>
+            <Button
+              type='button'
+              onClick={handleMarkFeeAsPaid}
+              disabled={markingFeePaid}
+              className='bg-emerald-600 hover:bg-emerald-700 text-white'
+            >
+              {markingFeePaid && <Loader2Icon className='mr-2 size-4 animate-spin' />}
+              {markingFeePaid ? 'Processing...' : 'Confirm & Mark as Paid'}
             </Button>
           </DialogFooter>
         </DialogContent>

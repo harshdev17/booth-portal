@@ -64,6 +64,7 @@ type ApplicationRow = {
   fee_amount_paise: number
   gst_percent: number
   allotment_amount_note: string | null
+  auction_participation_fee_paise: number | null
   allotment_letter_released_at: string | null
   shop_option_label: string | null
   stall_number: string | null
@@ -158,6 +159,7 @@ const ApplicationDetailPage = async ({
               COALESCE(c.fee_base_paise, c.fee_paise, 0) AS fee_amount_paise,
               COALESCE(c.gst_percent, 18.00) AS gst_percent,
               c.allotment_amount_note,
+              c.auction_participation_fee_paise,
               so.label AS shop_option_label,
               COALESCE(su.stall_number, da_su.stall_number) AS stall_number,
               COALESCE(p.amount_paise, da.payment_amount_paise, c.allotment_amount_paise) AS allotment_amount_paise,
@@ -1482,6 +1484,7 @@ const ApplicationDetailPage = async ({
               allotmentAmountNote={app.allotment_amount_note}
               payment={allotmentPayment}
               transactions={allotmentTransactions}
+              auctionParticipationFeePaise={app.auction_participation_fee_paise}
               auctionParticipationPayment={auctionParticipationPayment}
               auctionParticipationTransactions={auctionParticipationTransactions}
               drawAllocation={drawAllocationRow}
