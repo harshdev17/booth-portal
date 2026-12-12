@@ -71,6 +71,7 @@ type Props = {
   } | null
   allottedNoPaymentRecorded?: boolean
   transactions: TransactionItem[]
+  auctionFeeNoPaymentRecorded?: boolean
   auctionParticipationFeePaise?: number | null
   auctionParticipationPayment?: {
     id: number
@@ -100,6 +101,7 @@ export default function ApplicationAllotmentPaymentTab({
   payment,
   allottedNoPaymentRecorded = false,
   transactions,
+  auctionFeeNoPaymentRecorded = false,
   auctionParticipationFeePaise,
   auctionParticipationPayment,
   auctionParticipationTransactions = [],
@@ -139,6 +141,7 @@ export default function ApplicationAllotmentPaymentTab({
   const [feeReferenceNumber, setFeeReferenceNumber] = useState('')
   const [feeRemarks, setFeeRemarks] = useState('')
   const [feeCountInReports, setFeeCountInReports] = useState(true)
+  const [feeNoPaymentRecorded, setFeeNoPaymentRecorded] = useState(false)
   const [feeError, setFeeError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -226,7 +229,8 @@ export default function ApplicationAllotmentPaymentTab({
           amountRupees: Number(feeAmountRupees || 0),
           referenceNumber: feeReferenceNumber.trim(),
           remarks: feeRemarks.trim(),
-          countInReports: feeCountInReports
+          countInReports: feeCountInReports,
+          noPaymentRecorded: feeNoPaymentRecorded
         })
       })
 
@@ -237,7 +241,11 @@ export default function ApplicationAllotmentPaymentTab({
       }
 
       setMarkFeePaidOpen(false)
-      setMessage('Participation fee marked as Paid. Refreshing...')
+      setMessage(
+        feeNoPaymentRecorded
+          ? 'Marked — no participation fee payment recorded. Refreshing...'
+          : 'Participation fee marked as Paid. Refreshing...'
+      )
       setTimeout(() => window.location.reload(), 1200)
     } catch {
       setFeeError('Failed to communicate with server.')
@@ -307,7 +315,10 @@ export default function ApplicationAllotmentPaymentTab({
   // the Base Bid (shown above as "Allotment Amount") — this card is only
   // rendered for those categories, and only once the fee actually exists.
   const isAuction = selectionMethod === 'auction'
-  const participationFeePaid = auctionParticipationPayment?.status === 'success' || auctionParticipationPayment?.status === 'paid'
+  const participationFeePaid =
+    auctionParticipationPayment?.status === 'success' ||
+    auctionParticipationPayment?.status === 'paid' ||
+    auctionFeeNoPaymentRecorded
   const participationSuccessfulTx = auctionParticipationTransactions.find(
     t => t.type === 'checkout_success' || t.type === 'webhook_confirmed'
   )
@@ -498,7 +509,12 @@ export default function ApplicationAllotmentPaymentTab({
                   Auction Participation Fee
                 </span>
               </div>
-              {participationFeePaid ? (
+              {auctionFeeNoPaymentRecorded ? (
+                <Badge className='border-slate-300 bg-slate-50 text-slate-800'>
+                  <CheckCircle2Icon className='mr-1 size-3 text-slate-600' />
+                  Payment in Bank
+                </Badge>
+              ) : participationFeePaid ? (
                 <Badge className='border-emerald-300 bg-emerald-50 text-emerald-800'>
                   <CheckCircle2Icon className='mr-1 size-3 text-emerald-600' />
                   Paid
@@ -511,12 +527,16 @@ export default function ApplicationAllotmentPaymentTab({
               )}
             </div>
             <CardTitle className='text-2xl font-extrabold text-[#0c2847] pt-1'>
-              {auctionParticipationPayment
-                ? `₹${(auctionParticipationPayment.amount_paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
-                : '—'}
+              {auctionFeeNoPaymentRecorded
+                ? '—'
+                : auctionParticipationPayment
+                  ? `₹${(auctionParticipationPayment.amount_paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                  : '—'}
             </CardTitle>
             <CardDescription className='text-xs'>
-              Collected before the auction to confirm participation — separate from the Base Bid shown below.
+              {auctionFeeNoPaymentRecorded
+                ? 'No payment recorded — marked by admin.'
+                : 'Collected before the auction to confirm participation — separate from the Base Bid shown below.'}
             </CardDescription>
           </CardHeader>
           <CardContent className='pt-1 space-y-3'>
@@ -1155,68 +1175,89 @@ export default function ApplicationAllotmentPaymentTab({
           </DialogHeader>
 
           <div className='space-y-4 py-2'>
-            <div className='grid gap-1.5'>
-              <Label htmlFor='fee-offline-payment-method'>Payment Method</Label>
-              <select
-                id='fee-offline-payment-method'
-                value={feePaymentMethod}
-                onChange={e => setFeePaymentMethod(e.target.value)}
-                className='h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background'
-              >
-                <option value='Cash'>Cash</option>
-                <option value='NEFT / RTGS'>NEFT / RTGS</option>
-                <option value='UPI / Offline'>UPI / Offline</option>
-                <option value='DD / Cheque'>DD / Cheque</option>
-              </select>
-            </div>
-
-            <div className='grid gap-1.5'>
-              <Label htmlFor='fee-offline-amount'>Amount Received (₹)</Label>
-              <Input
-                id='fee-offline-amount'
-                type='number'
-                min='0'
-                value={feeAmountRupees}
-                onChange={e => setFeeAmountRupees(e.target.value)}
+            <div className='flex items-start justify-between gap-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5'>
+              <div>
+                <Label htmlFor='fee-no-payment-recorded' className='text-xs font-semibold leading-snug'>
+                  No payment recorded for this
+                </Label>
+                <p className='text-xs text-muted-foreground mt-0.5'>
+                  Just mark the participation fee as settled — no payment row will be saved, and no message
+                  will be sent to the applicant. The card will show &quot;Payment in Bank&quot; instead of &quot;Paid&quot;.
+                </p>
+              </div>
+              <Switch
+                id='fee-no-payment-recorded'
+                checked={feeNoPaymentRecorded}
+                onCheckedChange={setFeeNoPaymentRecorded}
               />
             </div>
 
-            <div className='grid gap-1.5'>
-              <Label htmlFor='fee-offline-ref'>Reference / Receipt No. (optional)</Label>
-              <Input
-                id='fee-offline-ref'
-                value={feeReferenceNumber}
-                onChange={e => setFeeReferenceNumber(e.target.value)}
-                placeholder='e.g. Receipt #1042 / Cash Voucher / UTR'
-              />
-            </div>
+            {!feeNoPaymentRecorded && (
+              <>
+                <div className='grid gap-1.5'>
+                  <Label htmlFor='fee-offline-payment-method'>Payment Method</Label>
+                  <select
+                    id='fee-offline-payment-method'
+                    value={feePaymentMethod}
+                    onChange={e => setFeePaymentMethod(e.target.value)}
+                    className='h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background'
+                  >
+                    <option value='Cash'>Cash</option>
+                    <option value='NEFT / RTGS'>NEFT / RTGS</option>
+                    <option value='UPI / Offline'>UPI / Offline</option>
+                    <option value='DD / Cheque'>DD / Cheque</option>
+                  </select>
+                </div>
 
-            <div className='grid gap-1.5'>
-              <Label htmlFor='fee-offline-remarks'>Remarks (optional)</Label>
-              <Textarea
-                id='fee-offline-remarks'
-                rows={2}
-                value={feeRemarks}
-                onChange={e => setFeeRemarks(e.target.value)}
-                placeholder='e.g. Received cash at counter before direct allotment'
-              />
-            </div>
+                <div className='grid gap-1.5'>
+                  <Label htmlFor='fee-offline-amount'>Amount Received (₹)</Label>
+                  <Input
+                    id='fee-offline-amount'
+                    type='number'
+                    min='0'
+                    value={feeAmountRupees}
+                    onChange={e => setFeeAmountRupees(e.target.value)}
+                  />
+                </div>
 
-            <div className='flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5'>
-              <Checkbox
-                id='fee-offline-count-in-reports'
-                checked={feeCountInReports}
-                onCheckedChange={checked => setFeeCountInReports(checked === true)}
-                className='mt-0.5'
-              />
-              <Label htmlFor='fee-offline-count-in-reports' className='text-xs font-normal leading-snug'>
-                Count this payment in reports, totals, and the Payments list.
-                <span className='block text-muted-foreground'>
-                  Uncheck if this payment should only show a note on this page (e.g. still awaiting bank
-                  confirmation) and stay out of dashboard/report totals.
-                </span>
-              </Label>
-            </div>
+                <div className='grid gap-1.5'>
+                  <Label htmlFor='fee-offline-ref'>Reference / Receipt No. (optional)</Label>
+                  <Input
+                    id='fee-offline-ref'
+                    value={feeReferenceNumber}
+                    onChange={e => setFeeReferenceNumber(e.target.value)}
+                    placeholder='e.g. Receipt #1042 / Cash Voucher / UTR'
+                  />
+                </div>
+
+                <div className='grid gap-1.5'>
+                  <Label htmlFor='fee-offline-remarks'>Remarks (optional)</Label>
+                  <Textarea
+                    id='fee-offline-remarks'
+                    rows={2}
+                    value={feeRemarks}
+                    onChange={e => setFeeRemarks(e.target.value)}
+                    placeholder='e.g. Received cash at counter before direct allotment'
+                  />
+                </div>
+
+                <div className='flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5'>
+                  <Checkbox
+                    id='fee-offline-count-in-reports'
+                    checked={feeCountInReports}
+                    onCheckedChange={checked => setFeeCountInReports(checked === true)}
+                    className='mt-0.5'
+                  />
+                  <Label htmlFor='fee-offline-count-in-reports' className='text-xs font-normal leading-snug'>
+                    Count this payment in reports, totals, and the Payments list.
+                    <span className='block text-muted-foreground'>
+                      Uncheck if this payment should only show a note on this page (e.g. still awaiting bank
+                      confirmation) and stay out of dashboard/report totals.
+                    </span>
+                  </Label>
+                </div>
+              </>
+            )}
 
             {feeError && (
               <p className='rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700'>
@@ -1236,7 +1277,7 @@ export default function ApplicationAllotmentPaymentTab({
               className='bg-emerald-600 hover:bg-emerald-700 text-white'
             >
               {markingFeePaid && <Loader2Icon className='mr-2 size-4 animate-spin' />}
-              {markingFeePaid ? 'Processing...' : 'Confirm & Mark as Paid'}
+              {markingFeePaid ? 'Processing...' : feeNoPaymentRecorded ? 'Mark as Settled (No Payment)' : 'Confirm & Mark as Paid'}
             </Button>
           </DialogFooter>
         </DialogContent>

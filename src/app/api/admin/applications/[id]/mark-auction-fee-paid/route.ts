@@ -34,8 +34,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // paid (migration 0104) — never silently defaults to false on a
   // missing/malformed value, only an explicit `false` excludes it.
   const countInReports = body?.countInReports !== false
+  const noPaymentRecorded = body?.noPaymentRecorded === true
 
-  if (amountRupees <= 0) {
+  if (!noPaymentRecorded && amountRupees <= 0) {
     return NextResponse.json({ error: 'Enter the participation fee amount actually received.' }, { status: 400 })
   }
 
@@ -81,16 +82,23 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         throw new Error('Participation fee is already marked as paid for this application.')
       }
 
-      await tx(
-        `INSERT INTO payments (application_id, purpose, amount_paise, status, razorpay_order_id, count_in_reports)
-         VALUES (?, 'auction_fee', ?, 'success', ?, ?)
-         ON DUPLICATE KEY UPDATE
-           amount_paise = VALUES(amount_paise),
-           status = 'success',
-           razorpay_order_id = VALUES(razorpay_order_id),
-           count_in_reports = VALUES(count_in_reports)`,
-        [applicationId, amountPaise, offlinePaymentRef, countInReports ? 1 : 0]
-      )
+      if (!noPaymentRecorded) {
+        await tx(
+          `INSERT INTO payments (application_id, purpose, amount_paise, status, razorpay_order_id, count_in_reports)
+           VALUES (?, 'auction_fee', ?, 'success', ?, ?)
+           ON DUPLICATE KEY UPDATE
+             amount_paise = VALUES(amount_paise),
+             status = 'success',
+             razorpay_order_id = VALUES(razorpay_order_id),
+             count_in_reports = VALUES(count_in_reports)`,
+          [applicationId, amountPaise, offlinePaymentRef, countInReports ? 1 : 0]
+        )
+      }
+
+      await tx(`UPDATE applications SET auction_fee_no_payment_recorded = ? WHERE id = ?`, [
+        noPaymentRecorded ? 1 : 0,
+        applicationId
+      ])
 
       return { applicationNumber: app.application_number }
     })
@@ -98,20 +106,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     await logAudit({
       actorUserId: session.userId,
       actorRoleKey: null,
-      action: 'auction_fee.offline_payment_marked_paid',
+      action: noPaymentRecorded ? 'auction_fee.marked_paid_no_payment_recorded' : 'auction_fee.offline_payment_marked_paid',
       module: 'allotment',
       entityType: 'application',
       entityId: String(applicationId),
-      newValue: {
-        applicationNumber: result.applicationNumber,
-        paymentMethod,
-        amountRupees,
-        referenceNumber: referenceNumber || null,
-        remarks: remarks || null,
-        offlinePaymentRef,
-        countInReports,
-        auditNote
-      }
+      newValue: noPaymentRecorded
+        ? { applicationNumber: result.applicationNumber, noPaymentRecorded: true }
+        : {
+            applicationNumber: result.applicationNumber,
+            paymentMethod,
+            amountRupees,
+            referenceNumber: referenceNumber || null,
+            remarks: remarks || null,
+            offlinePaymentRef,
+            countInReports,
+            auditNote
+          }
     })
 
     return NextResponse.json({ success: true })
