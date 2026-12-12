@@ -81,6 +81,7 @@ type Props = {
   canSendReminder: boolean
   allotmentLetterReleasedAt: string | null
   canReleaseAllotmentLetter: boolean
+  offlinePaymentsCountInReports?: boolean
 }
 
 export default function ApplicationAllotmentPaymentTab({
@@ -100,7 +101,8 @@ export default function ApplicationAllotmentPaymentTab({
   drawAllocation,
   canSendReminder,
   allotmentLetterReleasedAt,
-  canReleaseAllotmentLetter
+  canReleaseAllotmentLetter,
+  offlinePaymentsCountInReports = true
 }: Props) {
   const [copiedLink, setCopiedLink] = useState(false)
   const [copiedOrder, setCopiedOrder] = useState(false)
@@ -606,10 +608,21 @@ export default function ApplicationAllotmentPaymentTab({
                 Allotment Amount
               </span>
               {isPaid ? (
-                <Badge className='border-emerald-300 bg-emerald-50 text-emerald-800'>
-                  <CheckCircle2Icon className='mr-1 size-3 text-emerald-600' />
-                  Fee Paid
-                </Badge>
+                <div className='flex items-center gap-1.5'>
+                  <Badge className='border-emerald-300 bg-emerald-50 text-emerald-800'>
+                    <CheckCircle2Icon className='mr-1 size-3 text-emerald-600' />
+                    Fee Paid
+                  </Badge>
+                  {!offlinePaymentsCountInReports && payment?.razorpay_order_id?.startsWith('OFFLINE-') && (
+                    <Badge
+                      variant='outline'
+                      className='border-slate-300 bg-slate-50 text-slate-700'
+                      title='Recorded as paid offline/in cash — not counted in the Payments list, dashboard, or reports while this setting is off (Settings > Offline Payments).'
+                    >
+                      Payment in Bank
+                    </Badge>
+                  )}
+                </div>
               ) : isFree ? (
                 <Badge className='border-blue-300 bg-blue-50 text-blue-800'>
                   <InfoIcon className='mr-1 size-3 text-blue-600' />

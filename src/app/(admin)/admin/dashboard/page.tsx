@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge'
 import KpiCard from '@/components/shared/KpiCard'
 import { withPooledConnection } from '@/lib/db/client'
 import { getCurrentUserPermissions, requirePermission } from '@/lib/rbac/authorize'
+import { getOfflinePaymentSettings, OFFLINE_PAYMENT_MARKER_SQL } from '@/lib/settings/offline-payment'
 import CategoryBreakdownChart from '@/views/admin/dashboard/CategoryBreakdownChart'
 import SubmissionsTrendChart from '@/views/admin/dashboard/SubmissionsTrendChart'
 
@@ -36,6 +37,8 @@ const DashboardPage = async () => {
   // needs it granted explicitly from the Permission Matrix.
   const session = await requirePermission('dashboard:view')
   const permissions = await getCurrentUserPermissions()
+  const { countInReports } = await getOfflinePaymentSettings()
+  const offlineExclusionSql = countInReports ? '' : `AND NOT (${OFFLINE_PAYMENT_MARKER_SQL})`
 
   // Dashboard previously showed every card/link to every logged-in staff
   // account regardless of permission, including hardcoded `/admin/draw` and
@@ -147,12 +150,12 @@ const DashboardPage = async () => {
            COUNT(*) AS total_payments,
            COALESCE(SUM(CASE WHEN status = 'success' THEN amount_paise ELSE 0 END), 0) AS total_paid_paise,
            SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS successful_payments
-         FROM payments`
+         FROM payments WHERE 1=1 ${offlineExclusionSql}`
       ),
       paymentsByPurpose: await q<Array<{ purpose: string; count: number; total_paise: number }>>(
         `SELECT purpose, COUNT(*) AS count, COALESCE(SUM(amount_paise), 0) AS total_paise
          FROM payments
-         WHERE status = 'success'
+         WHERE status = 'success' ${offlineExclusionSql}
          GROUP BY purpose`
       ),
       topDistricts: await q<Array<{ district: string; count: number }>>(

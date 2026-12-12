@@ -6,6 +6,7 @@ import { query } from '@/lib/db/client'
 import { toCsvField, toCsvTextField } from '@/lib/export/csv'
 import { requireAnyPermission } from '@/lib/rbac/authorize'
 import { logServerError } from '@/lib/security/error-log'
+import { getOfflinePaymentSettings, OFFLINE_PAYMENT_MARKER_SQL } from '@/lib/settings/offline-payment'
 
 // Reads request.nextUrl.searchParams, so this route's output genuinely
 // depends on the request — force-dynamic rules out the exact failure mode
@@ -126,6 +127,9 @@ export async function GET(request: NextRequest) {
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
+    const { countInReports } = await getOfflinePaymentSettings()
+    const offlineExclusionSql = countInReports ? '' : `AND NOT (p2.${OFFLINE_PAYMENT_MARKER_SQL})`
+
     const rows = await query<Array<Record<string, unknown>>>(
       `SELECT
         a.id,
@@ -166,7 +170,7 @@ export async function GET(request: NextRequest) {
       LEFT JOIN draw_allocations da ON da.application_id = a.id
       LEFT JOIN shop_units da_su ON da_su.id = da.shop_unit_id
       LEFT JOIN payments p ON p.id = (
-        SELECT id FROM payments p2 WHERE p2.application_id = a.id ORDER BY p2.id DESC LIMIT 1
+        SELECT id FROM payments p2 WHERE p2.application_id = a.id ${offlineExclusionSql} ORDER BY p2.id DESC LIMIT 1
       )
       ${whereClause}
       ORDER BY a.created_at DESC`,

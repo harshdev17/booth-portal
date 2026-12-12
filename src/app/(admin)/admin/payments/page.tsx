@@ -22,6 +22,7 @@ import { getPaymentStatusConfig } from '@/lib/applications/status-config'
 import { query } from '@/lib/db/client'
 import { parsePageSize, resolveLimit } from '@/lib/pagination'
 import { getCurrentUserPermissions, requirePermission } from '@/lib/rbac/authorize'
+import { getOfflinePaymentSettings, OFFLINE_PAYMENT_MARKER_SQL } from '@/lib/settings/offline-payment'
 import { maskIdentifier } from '@/lib/security/mask'
 import { encodeId } from '@/lib/security/opaque-id'
 import AutoSubmitSearchInput from '@/components/shared/AutoSubmitSearchInput'
@@ -84,6 +85,13 @@ const PaymentsAdminPage = async ({
   const permissions = await getCurrentUserPermissions()
   const canReconcile = !!permissions?.has('payment:reconcile')
 
+  // Excludes offline/cash "Mark as Paid" payments from every total/list on
+  // this page when the admin-controlled toggle is off (default) — see
+  // getOfflinePaymentSettings() for why this is a toggle, not a hardcoded
+  // removal.
+  const { countInReports } = await getOfflinePaymentSettings()
+  const offlineExclusionSql = countInReports ? '' : `AND NOT (p.${OFFLINE_PAYMENT_MARKER_SQL})`
+
   const { q, status, category, purpose, sort = 'date', dir = 'desc', page: pageParam, pageSize: pageSizeParam } =
     await searchParams
 
@@ -119,6 +127,10 @@ const PaymentsAdminPage = async ({
     params.push(pattern, pattern, pattern)
   }
 
+  if (!countInReports) {
+    conditions.push(`NOT (p.${OFFLINE_PAYMENT_MARKER_SQL})`)
+  }
+
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
   const sortCol = VALID_SORT_FIELDS[sort] ?? 'p.created_at'
   const sortDir = dir.toLowerCase() === 'asc' ? 'ASC' : 'DESC'
@@ -140,11 +152,12 @@ const PaymentsAdminPage = async ({
       `SELECT id, name, slug FROM categories WHERE status != 'archived' ORDER BY display_order ASC`
     ),
     query<Array<{ status: string; count: number; total_amount: number }>>(
-      `SELECT status, COUNT(*) AS count, COALESCE(SUM(amount_paise), 0) AS total_amount FROM payments GROUP BY status`
+      `SELECT status, COUNT(*) AS count, COALESCE(SUM(amount_paise), 0) AS total_amount
+       FROM payments p WHERE 1=1 ${offlineExclusionSql} GROUP BY status`
     ),
     query<Array<{ purpose: string; count: number; total_amount: number }>>(
       `SELECT purpose, COUNT(*) AS count, COALESCE(SUM(amount_paise), 0) AS total_amount
-       FROM payments WHERE status = 'success' GROUP BY purpose`
+       FROM payments p WHERE status = 'success' ${offlineExclusionSql} GROUP BY purpose`
     ),
 
     // Every category with a configured allotment fee (> 0, via the flat
@@ -154,8 +167,8 @@ const PaymentsAdminPage = async ({
     // collected so far (0 until the first payment comes in).
     query<Array<{ category_slug: string; category_name: string; total_amount: number; count: number }>>(
       `SELECT c.slug AS category_slug, c.name AS category_name,
-              COALESCE(SUM(CASE WHEN p.status = 'success' THEN p.amount_paise END), 0) AS total_amount,
-              COUNT(CASE WHEN p.status = 'success' THEN 1 END) AS count
+              COALESCE(SUM(CASE WHEN p.status = 'success'${countInReports ? '' : ` AND NOT (p.${OFFLINE_PAYMENT_MARKER_SQL})`} THEN p.amount_paise END), 0) AS total_amount,
+              COUNT(CASE WHEN p.status = 'success'${countInReports ? '' : ` AND NOT (p.${OFFLINE_PAYMENT_MARKER_SQL})`} THEN 1 END) AS count
        FROM categories c
        LEFT JOIN applications a ON a.category_id = c.id
        LEFT JOIN payments p ON p.application_id = a.id AND p.purpose = 'pay_now'

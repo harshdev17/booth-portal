@@ -6,6 +6,7 @@ import { query } from '@/lib/db/client'
 import { toCsvField } from '@/lib/export/csv'
 import { requirePermission } from '@/lib/rbac/authorize'
 import { logServerError } from '@/lib/security/error-log'
+import { getOfflinePaymentSettings, OFFLINE_PAYMENT_MARKER_SQL } from '@/lib/settings/offline-payment'
 
 // Depends on request.nextUrl.searchParams — must stay dynamic, same reason
 // as api/admin/applications/export/route.ts's own comment.
@@ -67,6 +68,12 @@ export async function GET(request: NextRequest) {
       const pattern = `%${q.trim()}%`
 
       params.push(pattern, pattern, pattern)
+    }
+
+    const { countInReports } = await getOfflinePaymentSettings()
+
+    if (!countInReports) {
+      conditions.push(`NOT (p.${OFFLINE_PAYMENT_MARKER_SQL})`)
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
