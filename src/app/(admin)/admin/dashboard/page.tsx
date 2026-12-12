@@ -21,6 +21,7 @@ import { withPooledConnection } from '@/lib/db/client'
 import { getCurrentUserPermissions, requirePermission } from '@/lib/rbac/authorize'
 import CategoryBreakdownChart from '@/views/admin/dashboard/CategoryBreakdownChart'
 import SubmissionsTrendChart from '@/views/admin/dashboard/SubmissionsTrendChart'
+import { getPhysicalBoothCount } from '@/lib/inventory/stall-range'
 
 export const metadata: Metadata = {
   title: 'Dashboard — IGM Admin Portal'
@@ -90,15 +91,19 @@ const DashboardPage = async () => {
       docStatusRows: await q<Array<{ verification_status: string; count: number }>>(
         `SELECT verification_status, COUNT(*) AS count FROM application_documents GROUP BY verification_status`
       ),
-      stallStats: await q<
-        Array<{ total_stalls: number; available_stalls: number; allotted_stalls: number; reserved_stalls: number }>
-      >(
-        `SELECT
-           COUNT(*) AS total_stalls,
-           SUM(CASE WHEN status = 'available' THEN 1 ELSE 0 END) AS available_stalls,
-           SUM(CASE WHEN status = 'allotted' THEN 1 ELSE 0 END) AS allotted_stalls,
-           SUM(CASE WHEN status IN ('reserved', 'reserved_for_direct_allotment', 'reserved_for_kdb', 'reserved_general') THEN 1 ELSE 0 END) AS reserved_stalls
-         FROM shop_units`
+      // Raw per-row stall_number + status instead of a SQL-side COUNT/SUM —
+      // a stall_number can be a combined range ("396-401" = 6 physical
+      // booths in one shop_units row), so counting rows undercounts actual
+      // booths. Physical-booth counting happens in JS below via
+      // getPhysicalBoothCount, same helper Inventory's own KPI cards use, so
+      // this stat now matches Inventory's "Allotted"/"Available" counts
+      // instead of counting shop_units rows 1:1 (confirmed live, 2026-12-13:
+      // Dashboard showed 685 allotted vs Inventory's 728 physical booths).
+      stallRows: await q<Array<{ stall_number: string; status: string }>>(
+        `SELECT su.stall_number, su.status
+         FROM shop_units su
+         JOIN categories c ON c.id = su.category_id
+         WHERE c.external_apply_url IS NULL`
       ),
       categoryStalls: await q<
         Array<{
@@ -123,12 +128,7 @@ const DashboardPage = async () => {
       )
     })).catch(() => ({
       docStatusRows: [] as Array<{ verification_status: string; count: number }>,
-      stallStats: [] as Array<{
-        total_stalls: number
-        available_stalls: number
-        allotted_stalls: number
-        reserved_stalls: number
-      }>,
+      stallRows: [] as Array<{ stall_number: string; status: string }>,
       categoryStalls: [] as Array<{
         category_name: string
         selection_method: string
@@ -176,20 +176,35 @@ const DashboardPage = async () => {
   ])
 
   const { statusRows, categoryRows, trendRows } = batchA
-  const { docStatusRows, stallStats, categoryStalls } = batchB
+  const { docStatusRows, stallRows, categoryStalls } = batchB
   const { drawStats, paymentStats, paymentsByPurpose, topDistricts } = batchC
 
   const getCount = (status: string) => statusRows.find(r => r.status === status)?.count ?? 0
   const totalSubmitted = statusRows.reduce((sum, r) => sum + Number(r.count), 0)
   const underReview = getCount('under_review') + getCount('payment_success')
-  const selected = getCount('selected') + getCount('allotted')
   const docsPending = docStatusRows.find(r => r.verification_status === 'pending')?.count ?? 0
   const openQueries = docStatusRows.find(r => r.verification_status === 'query')?.count ?? 0
 
-  // Stall inventory metrics
-  const totalStalls = Number(stallStats[0]?.total_stalls ?? 0)
-  const availableStalls = Number(stallStats[0]?.available_stalls ?? 0)
-  const allottedStalls = Number(stallStats[0]?.allotted_stalls ?? 0)
+  // Stall inventory metrics — physical-booth counts (not shop_units rows),
+  // same getPhysicalBoothCount helper Inventory's own KPI cards use. The
+  // "Allotted/Selected" KPI also now reads from this (allottedStalls)
+  // instead of counting applications, so it matches Inventory's own
+  // "Allotted" count instead of shop_units rows 1:1 (confirmed live,
+  // 2026-12-13: Dashboard showed 685 vs Inventory's 728 physical booths).
+  let totalStalls = 0
+  let availableStalls = 0
+  let allottedStalls = 0
+
+  for (const row of stallRows) {
+    const booths = getPhysicalBoothCount(row.stall_number)
+
+    totalStalls += booths
+    if (row.status === 'available') availableStalls += booths
+    if (row.status === 'allotted') allottedStalls += booths
+  }
+
+  const selected = allottedStalls
+
   const occupancyRate = totalStalls > 0 ? Math.round((allottedStalls / totalStalls) * 100) : 0
 
   // Lucky Draw metrics
