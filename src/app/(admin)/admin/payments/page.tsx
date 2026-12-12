@@ -55,9 +55,6 @@ type PaymentItem = {
   amount_paise: number
   status: string
   razorpay_order_id: string | null
-  offline_payment_method: string | null
-  offline_reference_number: string | null
-  offline_remarks: string | null
   razorpay_attempt_status: string | null
   razorpay_attempt_checked_at: string | null
   created_at: string
@@ -129,7 +126,6 @@ const PaymentsAdminPage = async ({
   const [payments, categories, statsRows, purposeRows, categoryAllotmentRows, countRows] = await Promise.all([
     query<PaymentItem[]>(
       `SELECT p.id, p.application_id, p.purpose, p.amount_paise, p.status, p.razorpay_order_id,
-              p.offline_payment_method, p.offline_reference_number, p.offline_remarks,
               p.razorpay_attempt_status, p.razorpay_attempt_checked_at, p.created_at, p.updated_at,
               a.application_number, a.representative_name, c.name AS category_name, c.slug AS category_slug
        FROM payments p
@@ -503,14 +499,6 @@ const PaymentsAdminPage = async ({
                             Razorpay: {payment.razorpay_attempt_status ?? 'no attempt'}
                           </span>
                         )}
-                        {payment.offline_payment_method && (
-                          <span
-                            className='rounded-full px-2 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            title='Marked as paid offline/in-cash by an admin'
-                          >
-                            Offline: {payment.offline_payment_method}
-                          </span>
-                        )}
                       </div>
                       <p className='text-sm text-slate-700'>
                         {payment.representative_name} · {payment.category_name}
@@ -518,16 +506,6 @@ const PaymentsAdminPage = async ({
                       <p className='font-mono text-xs text-muted-foreground'>
                         Order: {canReconcile ? payment.razorpay_order_id ?? '—' : maskIdentifier(payment.razorpay_order_id)}
                       </p>
-                      {payment.offline_reference_number && (
-                        <p className='font-mono text-xs text-muted-foreground'>
-                          Ref/Receipt: {payment.offline_reference_number}
-                        </p>
-                      )}
-                      {payment.offline_remarks && (
-                        <p className='text-xs text-muted-foreground'>
-                          Remarks: {payment.offline_remarks}
-                        </p>
-                      )}
                     </div>
 
                     <div className='flex items-center gap-4'>
