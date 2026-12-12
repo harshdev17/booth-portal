@@ -318,8 +318,17 @@ export default async function InventoryAdminPage() {
        WHERE c.external_apply_url IS NULL
        ORDER BY su.stall_number ASC`
     ),
-    query<Array<{ name: string; status: string }>>(
-      `SELECT name, status FROM categories WHERE status != 'archived' AND external_apply_url IS NULL ORDER BY display_order ASC`
+    query<
+      Array<{
+        name: string
+        status: string
+        allotment_amount_paise: number | null
+        allotment_amount_single_paise: number | null
+        allotment_amount_double_paise: number | null
+      }>
+    >(
+      `SELECT name, status, allotment_amount_paise, allotment_amount_single_paise, allotment_amount_double_paise
+       FROM categories WHERE status != 'archived' AND external_apply_url IS NULL ORDER BY display_order ASC`
     ),
     canViewLogs
       ? query<InventoryLogRow[]>(
@@ -484,6 +493,16 @@ export default async function InventoryAdminPage() {
             canManage={canManage}
             canSendReminder={canSendReminder}
             categoryNames={categories.map(c => c.name)}
+            categoryFeesByName={Object.fromEntries(
+              categories.map(c => [
+                c.name,
+                {
+                  allotmentAmountPaise: c.allotment_amount_paise,
+                  allotmentAmountSinglePaise: c.allotment_amount_single_paise,
+                  allotmentAmountDoublePaise: c.allotment_amount_double_paise
+                }
+              ])
+            )}
             draftCategoryNames={categories.filter(c => c.status === 'draft').map(c => c.name)}
             directions={directionBreakdown.map(([direction]) => direction)}
             simplifiedTabs={simplifiedTabs}

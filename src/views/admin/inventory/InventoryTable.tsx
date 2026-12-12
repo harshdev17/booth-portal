@@ -193,6 +193,7 @@ type AddStallFormState = {
   categoryName: string
   newCategoryName: string
   newCategoryFee: string
+  emdAmount: string
   direction: string
   isDirectAllotment: boolean
   status: 'available' | 'reserved_for_direct_allotment' | 'reserved_for_kdb' | 'reserved_general'
@@ -214,6 +215,7 @@ const EMPTY_ADD_FORM: AddStallFormState = {
   categoryName: '',
   newCategoryName: '',
   newCategoryFee: '',
+  emdAmount: '',
   direction: '',
   isDirectAllotment: false,
   status: 'available',
@@ -250,6 +252,27 @@ const EDITABLE_EDIT_STATUSES: Array<ShopUnitRowData['status']> = [
   'rejected'
 ]
 
+function resolveCategoryFeeRupees(
+  fees: Record<string, { allotmentAmountPaise: number | null; allotmentAmountSinglePaise: number | null; allotmentAmountDoublePaise: number | null }>,
+  categoryName: string,
+  shopType: 'single' | 'double' | ''
+): string {
+  const fee = fees[categoryName]
+
+  if (!fee) return ''
+
+  const paise =
+    shopType === 'single'
+      ? fee.allotmentAmountSinglePaise ?? fee.allotmentAmountPaise
+      : shopType === 'double'
+        ? fee.allotmentAmountDoublePaise ?? fee.allotmentAmountPaise
+        : fee.allotmentAmountPaise
+
+  if (paise === null || paise === undefined) return ''
+
+  return String(Math.round(paise / 100))
+}
+
 /**
  * Owns the shop-unit row list client-side so delete (single or bulk)
  * removes rows from local state immediately instead of calling
@@ -264,6 +287,7 @@ const InventoryTable = ({
   canManage,
   canSendReminder = false,
   categoryNames,
+  categoryFeesByName = {},
   draftCategoryNames = [],
   directions,
   simplifiedTabs = false
@@ -284,6 +308,21 @@ const InventoryTable = ({
    */
   canSendReminder?: boolean
   categoryNames: string[]
+
+  /**
+   * Each existing category's own configured fee, keyed by name — lets the
+   * Add/Edit Stall dialogs auto-fill the Stall Amount field from the
+   * category's real fee the moment a category is picked, instead of always
+   * starting blank/0 with no indication of what it should be (same silent-
+   * free-allotment risk already fixed for Direct Allotment's own form;
+   * confirmed live, 2026-12-13, for Inventory's Add/Edit dialogs too). The
+   * field stays fully editable — this is a per-stall override
+   * (`shop_units.emd_amount_paise`), not a rename of the category's own fee.
+   */
+  categoryFeesByName?: Record<
+    string,
+    { allotmentAmountPaise: number | null; allotmentAmountSinglePaise: number | null; allotmentAmountDoublePaise: number | null }
+  >
 
   /**
    * Names of categories with status='draft' — auto-created on the fly from
@@ -1394,6 +1433,10 @@ const InventoryTable = ({
           categoryName: finalCategory,
           isNewCategory: addForm.categoryMode === 'new',
           newCategoryFee: addForm.newCategoryFee.trim(),
+          emdAmountPaise:
+            addForm.categoryMode === 'existing' && addForm.emdAmount.trim()
+              ? Math.round(Number(addForm.emdAmount) * 100)
+              : null,
           direction: addForm.direction.trim() || null,
           isDirectAllotment: addForm.isDirectAllotment,
           status: addForm.isDirectAllotment ? undefined : addForm.status,
@@ -2498,7 +2541,20 @@ const InventoryTable = ({
                         <Label>Type <span className='text-destructive'>*</span></Label>
                         <Select
                           value={addForm.shopType || undefined}
-                          onValueChange={value => setAddForm(prev => ({ ...prev, shopType: (value as 'single' | 'double') ?? '' }))}
+                          onValueChange={value =>
+                            setAddForm(prev => {
+                              const shopType = (value as 'single' | 'double') ?? ''
+
+                              return {
+                                ...prev,
+                                shopType,
+                                emdAmount:
+                                  prev.categoryMode === 'existing' && prev.categoryName
+                                    ? resolveCategoryFeeRupees(categoryFeesByName, prev.categoryName, shopType)
+                                    : prev.emdAmount
+                              }
+                            })
+                          }
                         >
                           <SelectTrigger className='w-full'>
                             <SelectValue placeholder='Select type' />
@@ -2521,7 +2577,8 @@ const InventoryTable = ({
                             categoryMode: prev.categoryMode === 'existing' ? 'new' : 'existing',
                             categoryName: '',
                             newCategoryName: '',
-                            newCategoryFee: ''
+                            newCategoryFee: '',
+                            emdAmount: ''
                           }))}
                           className='text-xs text-primary font-medium hover:underline'
                         >
@@ -2532,7 +2589,13 @@ const InventoryTable = ({
                         <>
                           <Select
                             value={addForm.categoryName || undefined}
-                            onValueChange={value => setAddForm(prev => ({ ...prev, categoryName: value ?? '' }))}
+                            onValueChange={value =>
+                              setAddForm(prev => ({
+                                ...prev,
+                                categoryName: value ?? '',
+                                emdAmount: resolveCategoryFeeRupees(categoryFeesByName, value ?? '', prev.shopType)
+                              }))
+                            }
                           >
                             <SelectTrigger className='w-full'>
                               <SelectValue placeholder='Select category' />
@@ -2546,8 +2609,19 @@ const InventoryTable = ({
                             </SelectContent>
                           </Select>
                           <p className='text-[11px] text-muted-foreground'>
-                            Category pricing is managed in <strong>Settings &gt; Category Configuration</strong>. Stalls added to this category automatically share the same pricing.
+                            Auto-filled from <strong>Settings &gt; Category Configuration</strong> below — stays editable if this stall needs a different amount.
                           </p>
+                          <div className='grid gap-1.5 pt-1'>
+                            <Label htmlFor='add-emd'>Stall Amount in ₹</Label>
+                            <Input
+                              id='add-emd'
+                              type='number'
+                              min='0'
+                              value={addForm.emdAmount}
+                              onChange={e => setAddForm(prev => ({ ...prev, emdAmount: e.target.value }))}
+                              placeholder='0'
+                            />
+                          </div>
                         </>
                       ) : (
                         <div className='space-y-2.5'>
@@ -3465,7 +3539,25 @@ const InventoryTable = ({
                 <Label>Type <span className='text-destructive'>*</span></Label>
                 <Select
                   value={editForm.shopType || undefined}
-                  onValueChange={value => setEditForm(prev => ({ ...prev, shopType: (value as 'single' | 'double') ?? '' }))}
+                  disabled={Boolean(
+                    editingRow?.status === 'allotted' ||
+                    editingRow?.paymentStatus === 'success' ||
+                    editingRow?.paymentStatus === 'paid' ||
+                    editingRow?.isDirectAllotment
+                  )}
+                  onValueChange={value =>
+                    setEditForm(prev => {
+                      const shopType = (value as 'single' | 'double') ?? ''
+
+                      return {
+                        ...prev,
+                        shopType,
+                        emdAmount: prev.categoryName
+                          ? resolveCategoryFeeRupees(categoryFeesByName, prev.categoryName, shopType)
+                          : prev.emdAmount
+                      }
+                    })
+                  }
                 >
                   <SelectTrigger className='w-full'>
                     <SelectValue placeholder='Select type' />
@@ -3482,7 +3574,19 @@ const InventoryTable = ({
               <Label>Category <span className='text-destructive'>*</span></Label>
               <Select
                 value={editForm.categoryName || undefined}
-                onValueChange={value => setEditForm(prev => ({ ...prev, categoryName: value ?? '' }))}
+                disabled={Boolean(
+                  editingRow?.status === 'allotted' ||
+                  editingRow?.paymentStatus === 'success' ||
+                  editingRow?.paymentStatus === 'paid' ||
+                  editingRow?.isDirectAllotment
+                )}
+                onValueChange={value =>
+                  setEditForm(prev => ({
+                    ...prev,
+                    categoryName: value ?? '',
+                    emdAmount: resolveCategoryFeeRupees(categoryFeesByName, value ?? '', prev.shopType)
+                  }))
+                }
               >
                 <SelectTrigger className='w-full'>
                   <SelectValue placeholder='Select category' />
@@ -3496,7 +3600,7 @@ const InventoryTable = ({
                 </SelectContent>
               </Select>
               <p className='text-[11px] text-muted-foreground'>
-                Stalls in this category share the same base category pricing and draw configurations.
+                Changing category auto-fills the Stall Amount below from that category's configured fee — stays editable.
               </p>
             </div>
 

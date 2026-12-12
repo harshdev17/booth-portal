@@ -70,6 +70,10 @@ export async function POST(request: Request) {
     const direction = typeof body.direction === 'string' && body.direction.trim() ? body.direction.trim() : null
     const isDirectAllotment = Boolean(body.isDirectAllotment)
     const newCategoryFeePaise = Math.max(0, Math.round(Number(body.newCategoryFee || 0) * 100))
+    const emdAmountOverridePaise =
+      typeof body.emdAmountPaise === 'number' && Number.isFinite(body.emdAmountPaise) && body.emdAmountPaise > 0
+        ? Math.round(body.emdAmountPaise)
+        : null
 
     // Only meaningful (and only ever sent by the client) for the non-direct-
     // allotment path — a direct allotment's status is always derived from
@@ -159,6 +163,15 @@ export async function POST(request: Request) {
       : 0
     let categoryPaymentEnabled = Boolean(categoryRows[0]?.allotment_payment_enabled)
     const isNewCategory = !categoryId
+
+    // A per-stall override from the Add dialog's "Stall Amount in ₹" field —
+    // only applies when an EXISTING category was picked (a brand-new
+    // category's fee is set via newCategoryFee below instead). Lets an
+    // admin raise/lower one specific stall's fee without touching the
+    // whole category's configured pricing.
+    if (categoryId && emdAmountOverridePaise !== null) {
+      categoryAllotmentPaise = emdAmountOverridePaise
+    }
 
     if (!categoryId) {
       // Create new category on the fly
