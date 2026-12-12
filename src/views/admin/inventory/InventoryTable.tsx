@@ -3517,8 +3517,7 @@ const InventoryTable = ({
                   editingRow?.status === 'allotted' ||
                   editingRow?.paymentStatus === 'success' ||
                   editingRow?.paymentStatus === 'paid' ||
-                  editingRow?.isDirectAllotment ||
-                  (editingRow?.paymentAmountPaise !== undefined && editingRow.paymentAmountPaise !== null && editingRow.paymentAmountPaise > 0)
+                  editingRow?.isDirectAllotment
                 ) && (
                   <span className='text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded'>
                     Locked
@@ -3534,16 +3533,14 @@ const InventoryTable = ({
                   editingRow?.status === 'allotted' ||
                   editingRow?.paymentStatus === 'success' ||
                   editingRow?.paymentStatus === 'paid' ||
-                  editingRow?.isDirectAllotment ||
-                  (editingRow?.paymentAmountPaise !== undefined && editingRow.paymentAmountPaise !== null && editingRow.paymentAmountPaise > 0)
+                  editingRow?.isDirectAllotment
                 )}
                 onChange={e => setEditForm(prev => ({ ...prev, emdAmount: e.target.value }))}
                 className={
                   editingRow?.status === 'allotted' ||
                   editingRow?.paymentStatus === 'success' ||
                   editingRow?.paymentStatus === 'paid' ||
-                  editingRow?.isDirectAllotment ||
-                  (editingRow?.paymentAmountPaise !== undefined && editingRow.paymentAmountPaise !== null && editingRow.paymentAmountPaise > 0)
+                  editingRow?.isDirectAllotment
                     ? 'bg-muted/60 text-muted-foreground cursor-not-allowed'
                     : ''
                 }
@@ -3552,8 +3549,7 @@ const InventoryTable = ({
                 editingRow?.status === 'allotted' ||
                 editingRow?.paymentStatus === 'success' ||
                 editingRow?.paymentStatus === 'paid' ||
-                editingRow?.isDirectAllotment ||
-                (editingRow?.paymentAmountPaise !== undefined && editingRow.paymentAmountPaise !== null && editingRow.paymentAmountPaise > 0)
+                editingRow?.isDirectAllotment
               ) ? (
                 <p className='text-[11px] text-amber-700 font-medium'>
                   Payment amount is fixed and cannot be modified once assigned or allotted.
