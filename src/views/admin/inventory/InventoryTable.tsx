@@ -2307,23 +2307,6 @@ const InventoryTable = ({
             <>
               <button
                 type='button'
-                onClick={() => { setStallCategoryTab('public'); setPage(1) }}
-                className={`pb-2.5 text-xs sm:text-sm font-semibold transition border-b-2 flex items-center gap-2 cursor-pointer shrink-0 ${
-                  stallCategoryTab === 'public'
-                    ? 'border-[#0c2847] text-[#0c2847]'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                Public / Draw Stalls
-                <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${
-                  stallCategoryTab === 'public' ? 'bg-[#0c2847] text-white' : 'bg-muted text-muted-foreground'
-                }`}>
-                  {tabCounts.public}
-                </span>
-              </button>
-
-              <button
-                type='button'
                 onClick={() => { setStallCategoryTab('direct'); setPage(1) }}
                 className={`pb-2.5 text-xs sm:text-sm font-semibold transition border-b-2 flex items-center gap-2 cursor-pointer shrink-0 ${
                   stallCategoryTab === 'direct'
