@@ -135,7 +135,7 @@ const PaymentsAdminPage = async ({
   const sortCol = VALID_SORT_FIELDS[sort] ?? 'p.created_at'
   const sortDir = dir.toLowerCase() === 'asc' ? 'ASC' : 'DESC'
 
-  const [payments, categories, statsRows, purposeRows, categoryAllotmentRows, countRows] = await Promise.all([
+  const [payments, categories, statsRows, purposeRows, categoryAllotmentRows, offlineCategoryRows, countRows] = await Promise.all([
     query<PaymentItem[]>(
       `SELECT p.id, p.application_id, p.purpose, p.amount_paise, p.status, p.razorpay_order_id,
               p.razorpay_attempt_status, p.razorpay_attempt_checked_at, p.created_at, p.updated_at,
@@ -178,6 +178,26 @@ const PaymentsAdminPage = async ({
            OR COALESCE(c.allotment_amount_single_paise, 0) > 0
            OR COALESCE(c.allotment_amount_double_paise, 0) > 0
          )
+       GROUP BY c.id, c.slug, c.name
+       ORDER BY total_amount DESC, c.name ASC`
+    ),
+
+    // Separate "Payment in Bank" breakdown — the offline/cash payments that
+    // the above "Allotment Fee Collected by Category" total now excludes
+    // (when the toggle is off) still need to be visible SOMEWHERE on this
+    // page, per explicit request (2026-12-13): "payment in bank ka ek
+    // section bana do ... jis cat ki offline payments aayi hai, unka naam aa
+    // jaaye". Shown regardless of the toggle's state — an admin should
+    // always be able to see which categories have offline money sitting
+    // outside the main total, not just while it's hidden from that total.
+    query<Array<{ category_slug: string; category_name: string; total_amount: number; count: number }>>(
+      `SELECT c.slug AS category_slug, c.name AS category_name,
+              COALESCE(SUM(p.amount_paise), 0) AS total_amount,
+              COUNT(*) AS count
+       FROM payments p
+       JOIN applications a ON a.id = p.application_id
+       JOIN categories c ON c.id = a.category_id
+       WHERE p.purpose = 'pay_now' AND p.status = 'success' AND p.${OFFLINE_PAYMENT_MARKER_SQL}
        GROUP BY c.id, c.slug, c.name
        ORDER BY total_amount DESC, c.name ASC`
     ),
@@ -363,6 +383,27 @@ const PaymentsAdminPage = async ({
                   ₹{(row.total_amount / 100).toLocaleString('en-IN')}
                 </span>
               </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {offlineCategoryRows.length > 0 && (
+        <div>
+          <p className='mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground'>
+            Payment in Bank (Offline/Cash, by Category)
+          </p>
+          <div className='flex flex-wrap gap-2'>
+            {offlineCategoryRows.map(row => (
+              <div
+                key={row.category_slug}
+                className='rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700'
+              >
+                <span className='block'>{row.category_name}</span>
+                <span className='block text-sm font-black text-slate-800'>
+                  ₹{(row.total_amount / 100).toLocaleString('en-IN')}
+                </span>
+              </div>
             ))}
           </div>
         </div>
