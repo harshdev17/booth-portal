@@ -199,14 +199,22 @@ export async function interchangeStalls(params: InterchangeStallsParams): Promis
       [first.id, second.id]
     )
 
-    await tx(`UPDATE direct_allotments SET shop_unit_id = ? WHERE shop_unit_id = ? AND status = 'active'`, [
-      second.id,
-      first.id
-    ])
-    await tx(`UPDATE direct_allotments SET shop_unit_id = ? WHERE shop_unit_id = ? AND status = 'active'`, [
-      first.id,
-      second.id
-    ])
+    // Repoint by exact row id, never by a second shop_unit_id-based UPDATE —
+    // two sequential "WHERE shop_unit_id = X" UPDATEs can see each other's
+    // own output: if only `first` had an active row, moving it first.id ->
+    // second.id leaves it matching the SECOND statement's "WHERE
+    // shop_unit_id = second.id" too, which immediately moves it right back
+    // second.id -> first.id, silently undoing the whole repoint with no
+    // error (confirmed live, 2026-12-12 — stall 623/616, deployed build,
+    // single-sided case). Targeting each row by its own `id` (captured in
+    // activeBefore, read with the same FOR UPDATE-protected transaction)
+    // can never hit this self-interference regardless of how many of the
+    // two stalls have an active row.
+    for (const row of activeBefore) {
+      const newShopUnitId = row.shop_unit_id === first.id ? second.id : first.id
+
+      await tx(`UPDATE direct_allotments SET shop_unit_id = ? WHERE id = ?`, [newShopUnitId, row.id])
+    }
 
     for (const row of activeBefore) {
       const expectedShopUnitId = row.shop_unit_id === first.id ? second.id : first.id
