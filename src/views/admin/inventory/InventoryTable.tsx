@@ -473,6 +473,52 @@ const InventoryTable = ({
     addForm.categoryMode === 'new' ||
     (addForm.categoryMode === 'existing' && draftCategoryNames.includes(addForm.categoryName))
 
+  const [addDirectMode, setAddDirectMode] = useState<'new' | 'existing'>('new')
+  const [addAppSearchQuery, setAddAppSearchQuery] = useState('')
+  const [addAppSearching, setAddAppSearching] = useState(false)
+  const [addAppSearchResults, setAddAppSearchResults] = useState<
+    Array<{
+      id: string
+      applicationNumber: string
+      representativeName: string
+      organisationName: string | null
+      mobileNumber: string
+      categoryId: number
+      categoryName: string
+    }>
+  >([])
+  const [addSelectedApp, setAddSelectedApp] = useState<{
+    id: string
+    applicationNumber: string
+    representativeName: string
+    organisationName: string | null
+    mobileNumber: string
+    categoryId: number
+    categoryName: string
+  } | null>(null)
+
+  const searchAddApprovedApplications = async (q: string) => {
+    setAddAppSearchQuery(q)
+    if (q.trim().length < 3) {
+      setAddAppSearchResults([])
+      return
+    }
+    setAddAppSearching(true)
+    try {
+      const res = await fetch(`/api/admin/applications/search-approved?q=${encodeURIComponent(q.trim())}`)
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && Array.isArray(data.results)) {
+        setAddAppSearchResults(data.results)
+      } else {
+        setAddAppSearchResults([])
+      }
+    } catch {
+      setAddAppSearchResults([])
+    } finally {
+      setAddAppSearching(false)
+    }
+  }
+
   const [editingRow, setEditingRow] = useState<ShopUnitRowData | null>(null)
   const [editForm, setEditForm] = useState<StallFormState>(EMPTY_FORM)
   const [editDirectMode, setEditDirectMode] = useState<'new' | 'existing'>('new')
@@ -1376,7 +1422,15 @@ const InventoryTable = ({
       return
     }
 
-    if (addForm.isDirectAllotment) {
+    const isAddingExistingApp = addForm.isDirectAllotment && addDirectMode === 'existing'
+
+    if (isAddingExistingApp) {
+      if (!addSelectedApp) {
+        setAddError('Please search and select an approved application.')
+
+        return
+      }
+    } else if (addForm.isDirectAllotment) {
       if (!addForm.allotteeName.trim()) {
         setAddError('Organisation / Allottee name is mandatory.')
 
@@ -1438,8 +1492,13 @@ const InventoryTable = ({
               ? Math.round(Number(addForm.emdAmount) * 100)
               : null,
           direction: addForm.direction.trim() || null,
-          isDirectAllotment: addForm.isDirectAllotment,
-          status: addForm.isDirectAllotment ? undefined : addForm.status,
+          // An "Existing Application" direct allotment is created as a plain
+          // (non-direct-allotment) stall first, same as Edit's own flow —
+          // the actual application link + payment logic happens in the
+          // separate link-existing call below, which needs a real
+          // shop_unit_id to attach to.
+          isDirectAllotment: isAddingExistingApp ? false : addForm.isDirectAllotment,
+          status: isAddingExistingApp ? 'reserved_for_direct_allotment' : addForm.isDirectAllotment ? undefined : addForm.status,
           allotteeName: addForm.allotteeName.trim(),
           fatherName: addForm.fatherName.trim(),
           aadhaarNumber: addForm.aadhaarNumber.trim(),
@@ -1456,6 +1515,62 @@ const InventoryTable = ({
 
       if (!response.ok) {
         setAddError(body.error ?? 'Could not create this booth/stall.')
+
+        return
+      }
+
+      if (isAddingExistingApp && addSelectedApp) {
+        const linkRes = await fetch('/api/admin/direct-allotments/link-existing', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            applicationId: addSelectedApp.id,
+            shopUnitId: String(body.id),
+            paymentAmountRupees: addForm.emdAmount.trim() ? Number(addForm.emdAmount) : 0,
+            notes: addForm.notes.trim() || undefined,
+            confirmCategoryChange: true
+          })
+        })
+
+        const linkData = await linkRes.json()
+
+        if (!linkRes.ok) {
+          setAddError(linkData.error ?? 'Stall created, but linking existing application failed.')
+
+          return
+        }
+
+        setRows(prev => [
+          ...prev,
+          {
+            id: body.id,
+            stallNumber: addForm.stallNumber.trim(),
+            shopType: addForm.shopType as 'single' | 'double',
+            categoryName: finalCategory,
+            direction: addForm.direction.trim() || null,
+            emdAmountPaise: body.emdAmountPaise ?? null,
+            status: linkData.shopStatus || (Number(addForm.emdAmount || 0) > 0 ? 'reserved' : 'allotted'),
+            applicationNumber: addSelectedApp.applicationNumber,
+            applicationId: Number(addSelectedApp.id),
+            isDirectAllotment: true,
+            paymentStatus: linkData.paymentStatus ?? null,
+            paymentAmountPaise: Math.round(Number(addForm.emdAmount || 0) * 100) || null,
+            isCancelled: false,
+            createdAt: body.createdAt ?? new Date().toISOString()
+          }
+        ])
+
+        if (!availableCategories.includes(finalCategory)) {
+          setAvailableCategories(prev => [...prev, finalCategory].sort())
+        }
+
+        setAddForm(EMPTY_ADD_FORM)
+        setAddDirectAllotmentDocs([null, null, null])
+        setAddDirectMode('new')
+        setAddSelectedApp(null)
+        setAddAppSearchQuery('')
+        setAddAppSearchResults([])
+        setAddOpen(false)
 
         return
       }
@@ -1516,6 +1631,10 @@ const InventoryTable = ({
 
       setAddForm(EMPTY_ADD_FORM)
       setAddDirectAllotmentDocs([null, null, null])
+      setAddDirectMode('new')
+      setAddSelectedApp(null)
+      setAddAppSearchQuery('')
+      setAddAppSearchResults([])
       setAddOpen(false)
     } catch {
       setAddError('Could not reach the server. Please try again.')
@@ -2488,6 +2607,10 @@ const InventoryTable = ({
                     setAddForm(EMPTY_ADD_FORM)
                     setAddDirectAllotmentDocs([null, null, null])
                     setAddError(null)
+                    setAddDirectMode('new')
+                    setAddSelectedApp(null)
+                    setAddAppSearchQuery('')
+                    setAddAppSearchResults([])
                   }
                 }}
               >
@@ -2713,6 +2836,90 @@ const InventoryTable = ({
 
                       {addForm.isDirectAllotment && (
                         <div className='grid gap-3 pt-2.5 border-t border-slate-200 dark:border-slate-800'>
+                          <div className='flex gap-2'>
+                            <Button
+                              type='button'
+                              size='sm'
+                              variant={addDirectMode === 'new' ? 'default' : 'outline'}
+                              onClick={() => setAddDirectMode('new')}
+                            >
+                              New Allottee
+                            </Button>
+                            <Button
+                              type='button'
+                              size='sm'
+                              variant={addDirectMode === 'existing' ? 'default' : 'outline'}
+                              onClick={() => setAddDirectMode('existing')}
+                            >
+                              Existing Application
+                            </Button>
+                          </div>
+
+                          {addDirectMode === 'existing' ? (
+                            <div className='space-y-3'>
+                              <div className='grid gap-1.5'>
+                                <Label>Search Approved Application <span className='text-destructive'>*</span></Label>
+                                <Input
+                                  value={addAppSearchQuery}
+                                  onChange={e => searchAddApprovedApplications(e.target.value)}
+                                  placeholder='Search by IGM application number, mobile number, or name'
+                                />
+                                {addAppSearching && <p className='text-xs text-muted-foreground'>Searching…</p>}
+                                {!addAppSearching && addAppSearchQuery.trim().length >= 3 && addAppSearchResults.length === 0 && (
+                                  <p className='text-xs text-muted-foreground'>No approved application found.</p>
+                                )}
+                                {addAppSearchResults.length > 0 && (
+                                  <div className='max-h-44 overflow-y-auto rounded-md border bg-background divide-y'>
+                                    {addAppSearchResults.map(app => (
+                                      <button
+                                        key={app.id}
+                                        type='button'
+                                        onClick={() => {
+                                          setAddSelectedApp(app)
+                                          setAddAppSearchResults([])
+                                        }}
+                                        className='w-full px-3 py-2 text-left text-xs hover:bg-muted/60 flex items-center justify-between gap-2'
+                                      >
+                                        <div>
+                                          <p className='font-semibold text-[#0c2847]'>
+                                            {app.applicationNumber} — {app.representativeName}
+                                          </p>
+                                          <p className='text-muted-foreground'>
+                                            {app.organisationName ? `${app.organisationName} • ` : ''}
+                                            {app.mobileNumber} • {app.categoryName}
+                                          </p>
+                                        </div>
+                                        <Badge variant='outline' className='text-[10px]'>Select</Badge>
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+
+                              {addSelectedApp && (
+                                <div className='rounded-md border border-emerald-200 bg-emerald-50/70 p-2.5 text-xs flex items-center justify-between gap-2'>
+                                  <div>
+                                    <p className='font-semibold text-emerald-900'>
+                                      Selected: {addSelectedApp.applicationNumber} ({addSelectedApp.representativeName})
+                                    </p>
+                                    <p className='text-emerald-700'>
+                                      {addSelectedApp.mobileNumber} • {addSelectedApp.categoryName}
+                                    </p>
+                                  </div>
+                                  <Button
+                                    type='button'
+                                    size='sm'
+                                    variant='ghost'
+                                    className='h-7 px-2 text-xs'
+                                    onClick={() => setAddSelectedApp(null)}
+                                  >
+                                    Change
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                          <div className='grid gap-3'>
                           <div className='grid sm:grid-cols-2 gap-3'>
                             <div className='grid gap-1.5'>
                               <Label htmlFor='add-allottee-name' className='text-xs font-semibold'>
@@ -2885,6 +3092,8 @@ const InventoryTable = ({
                                 PDF, JPG, or PNG, up to 15 MB each — e.g. ID proof, authorization letter, photo.
                               </p>
                             </div>
+                          )}
+                          </div>
                           )}
                         </div>
                       )}
