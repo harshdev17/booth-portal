@@ -6,7 +6,6 @@ import { query } from '@/lib/db/client'
 import { toCsvField, toCsvTextField } from '@/lib/export/csv'
 import { requireAnyPermission } from '@/lib/rbac/authorize'
 import { logServerError } from '@/lib/security/error-log'
-import { getOfflinePaymentSettings, OFFLINE_PAYMENT_MARKER_SQL } from '@/lib/settings/offline-payment'
 
 // Reads request.nextUrl.searchParams, so this route's output genuinely
 // depends on the request — force-dynamic rules out the exact failure mode
@@ -127,8 +126,7 @@ export async function GET(request: NextRequest) {
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
-    const { countInReports } = await getOfflinePaymentSettings()
-    const offlineExclusionSql = countInReports ? '' : `AND NOT (p2.${OFFLINE_PAYMENT_MARKER_SQL})`
+    const offlineExclusionSql = 'AND p2.count_in_reports = 1'
 
     const rows = await query<Array<Record<string, unknown>>>(
       `SELECT

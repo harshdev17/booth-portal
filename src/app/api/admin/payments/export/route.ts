@@ -6,7 +6,6 @@ import { query } from '@/lib/db/client'
 import { toCsvField } from '@/lib/export/csv'
 import { requirePermission } from '@/lib/rbac/authorize'
 import { logServerError } from '@/lib/security/error-log'
-import { getOfflinePaymentSettings, OFFLINE_PAYMENT_MARKER_SQL } from '@/lib/settings/offline-payment'
 
 // Depends on request.nextUrl.searchParams — must stay dynamic, same reason
 // as api/admin/applications/export/route.ts's own comment.
@@ -71,18 +70,15 @@ export async function GET(request: NextRequest) {
       params.push(pattern, pattern, pattern)
     }
 
-    const { countInReports } = await getOfflinePaymentSettings()
-
     // Same override rule as the Payments page itself: an explicit
     // method=offline/online (from the on-screen filter) always wins over
-    // the toggle's own blanket exclusion, so exporting what's on screen
-    // actually matches what's on screen.
+    // the default blanket exclusion, so exporting what's on screen actually
+    // matches what's on screen. Per-payment `count_in_reports` (migration
+    // 0104), not a global setting.
     if (methodParam === 'offline') {
-      conditions.push(`p.${OFFLINE_PAYMENT_MARKER_SQL}`)
-    } else if (methodParam === 'online') {
-      conditions.push(`NOT (p.${OFFLINE_PAYMENT_MARKER_SQL})`)
-    } else if (!countInReports) {
-      conditions.push(`NOT (p.${OFFLINE_PAYMENT_MARKER_SQL})`)
+      conditions.push('p.count_in_reports = 0')
+    } else {
+      conditions.push('p.count_in_reports = 1')
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''

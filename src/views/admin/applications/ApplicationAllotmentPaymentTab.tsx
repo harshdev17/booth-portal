@@ -23,6 +23,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -63,6 +64,7 @@ type Props = {
     amount_paise: number
     status: string
     razorpay_order_id: string | null
+    count_in_reports?: number | null
     created_at: string
     updated_at: string
   } | null
@@ -73,6 +75,7 @@ type Props = {
     amount_paise: number
     status: string
     razorpay_order_id: string | null
+    count_in_reports?: number | null
     created_at: string
     updated_at: string
   } | null
@@ -81,7 +84,6 @@ type Props = {
   canSendReminder: boolean
   allotmentLetterReleasedAt: string | null
   canReleaseAllotmentLetter: boolean
-  offlinePaymentsCountInReports?: boolean
 }
 
 export default function ApplicationAllotmentPaymentTab({
@@ -101,8 +103,7 @@ export default function ApplicationAllotmentPaymentTab({
   drawAllocation,
   canSendReminder,
   allotmentLetterReleasedAt,
-  canReleaseAllotmentLetter,
-  offlinePaymentsCountInReports = true
+  canReleaseAllotmentLetter
 }: Props) {
   const [copiedLink, setCopiedLink] = useState(false)
   const [copiedOrder, setCopiedOrder] = useState(false)
@@ -121,6 +122,7 @@ export default function ApplicationAllotmentPaymentTab({
   const [referenceNumber, setReferenceNumber] = useState('')
   const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [paymentRemarks, setPaymentRemarks] = useState('')
+  const [paymentCountInReports, setPaymentCountInReports] = useState(true)
   const [letterReleased, setLetterReleased] = useState(Boolean(allotmentLetterReleasedAt))
 
   const [markFeePaidOpen, setMarkFeePaidOpen] = useState(false)
@@ -132,6 +134,7 @@ export default function ApplicationAllotmentPaymentTab({
   )
   const [feeReferenceNumber, setFeeReferenceNumber] = useState('')
   const [feeRemarks, setFeeRemarks] = useState('')
+  const [feeCountInReports, setFeeCountInReports] = useState(true)
   const [feeError, setFeeError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -150,7 +153,8 @@ export default function ApplicationAllotmentPaymentTab({
           amountRupees: Number(paidAmountRupees || 0),
           paymentDate,
           referenceNumber: referenceNumber.trim(),
-          remarks: paymentRemarks.trim()
+          remarks: paymentRemarks.trim(),
+          countInReports: paymentCountInReports
         })
       })
 
@@ -212,7 +216,8 @@ export default function ApplicationAllotmentPaymentTab({
           paymentMethod: feePaymentMethod,
           amountRupees: Number(feeAmountRupees || 0),
           referenceNumber: feeReferenceNumber.trim(),
-          remarks: feeRemarks.trim()
+          remarks: feeRemarks.trim(),
+          countInReports: feeCountInReports
         })
       })
 
@@ -613,11 +618,11 @@ export default function ApplicationAllotmentPaymentTab({
                     <CheckCircle2Icon className='mr-1 size-3 text-emerald-600' />
                     Fee Paid
                   </Badge>
-                  {!offlinePaymentsCountInReports && payment?.razorpay_order_id?.startsWith('OFFLINE-') && (
+                  {payment?.count_in_reports === 0 && (
                     <Badge
                       variant='outline'
                       className='border-slate-300 bg-slate-50 text-slate-700'
-                      title='Recorded as paid offline/in cash — not counted in the Payments list, dashboard, or reports while this setting is off (Settings > Offline Payments).'
+                      title='Recorded as paid offline/in cash — the admin who marked this payment chose to keep it out of the Payments list, dashboard, and reports.'
                     >
                       Payment in Bank
                     </Badge>
@@ -1061,6 +1066,22 @@ export default function ApplicationAllotmentPaymentTab({
               />
             </div>
 
+            <div className='flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5'>
+              <Checkbox
+                id='tab-offline-count-in-reports'
+                checked={paymentCountInReports}
+                onCheckedChange={checked => setPaymentCountInReports(checked === true)}
+                className='mt-0.5'
+              />
+              <Label htmlFor='tab-offline-count-in-reports' className='text-xs font-normal leading-snug'>
+                Count this payment in reports, totals, and the Payments list.
+                <span className='block text-muted-foreground'>
+                  Uncheck if this payment should only show a note on this page (e.g. still awaiting bank
+                  confirmation) and stay out of dashboard/report totals.
+                </span>
+              </Label>
+            </div>
+
             {error && (
               <p className='rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700'>
                 {error}
@@ -1141,6 +1162,22 @@ export default function ApplicationAllotmentPaymentTab({
                 onChange={e => setFeeRemarks(e.target.value)}
                 placeholder='e.g. Received cash at counter before direct allotment'
               />
+            </div>
+
+            <div className='flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5'>
+              <Checkbox
+                id='fee-offline-count-in-reports'
+                checked={feeCountInReports}
+                onCheckedChange={checked => setFeeCountInReports(checked === true)}
+                className='mt-0.5'
+              />
+              <Label htmlFor='fee-offline-count-in-reports' className='text-xs font-normal leading-snug'>
+                Count this payment in reports, totals, and the Payments list.
+                <span className='block text-muted-foreground'>
+                  Uncheck if this payment should only show a note on this page (e.g. still awaiting bank
+                  confirmation) and stay out of dashboard/report totals.
+                </span>
+              </Label>
             </div>
 
             {feeError && (

@@ -3,7 +3,6 @@ import { query } from '@/lib/db/client'
 import { toCsvField, toCsvTextField } from '@/lib/export/csv'
 import { requirePermission } from '@/lib/rbac/authorize'
 import { logServerError } from '@/lib/security/error-log'
-import { getOfflinePaymentSettings, OFFLINE_PAYMENT_MARKER_SQL } from '@/lib/settings/offline-payment'
 
 const CSV_COLUMNS: Array<{ key: string; label: string }> = [
   { key: 'application_number', label: 'Application Number' },
@@ -45,8 +44,7 @@ export async function GET() {
   try {
     const session = await requirePermission('report:export')
 
-    const { countInReports } = await getOfflinePaymentSettings()
-    const offlineExclusionSql = countInReports ? '' : `AND NOT (p2.${OFFLINE_PAYMENT_MARKER_SQL})`
+    const offlineExclusionSql = 'AND p2.count_in_reports = 1'
 
     const rows = await query<Array<Record<string, unknown>>>(
       `SELECT 

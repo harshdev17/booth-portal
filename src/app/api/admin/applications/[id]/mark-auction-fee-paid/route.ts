@@ -30,6 +30,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const amountRupees = Math.max(0, Math.round(Number(body?.amountRupees ?? 0)))
   const referenceNumber = typeof body?.referenceNumber === 'string' ? body.referenceNumber.trim() : ''
   const remarks = typeof body?.remarks === 'string' ? body.remarks.trim() : ''
+  // Per-payment, decided by the admin at the moment of marking THIS payment
+  // paid (migration 0104) — never silently defaults to false on a
+  // missing/malformed value, only an explicit `false` excludes it.
+  const countInReports = body?.countInReports !== false
 
   if (amountRupees <= 0) {
     return NextResponse.json({ error: 'Enter the participation fee amount actually received.' }, { status: 400 })
@@ -78,13 +82,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       }
 
       await tx(
-        `INSERT INTO payments (application_id, purpose, amount_paise, status, razorpay_order_id)
-         VALUES (?, 'auction_fee', ?, 'success', ?)
+        `INSERT INTO payments (application_id, purpose, amount_paise, status, razorpay_order_id, count_in_reports)
+         VALUES (?, 'auction_fee', ?, 'success', ?, ?)
          ON DUPLICATE KEY UPDATE
            amount_paise = VALUES(amount_paise),
            status = 'success',
-           razorpay_order_id = VALUES(razorpay_order_id)`,
-        [applicationId, amountPaise, offlinePaymentRef]
+           razorpay_order_id = VALUES(razorpay_order_id),
+           count_in_reports = VALUES(count_in_reports)`,
+        [applicationId, amountPaise, offlinePaymentRef, countInReports ? 1 : 0]
       )
 
       return { applicationNumber: app.application_number }
@@ -104,6 +109,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         referenceNumber: referenceNumber || null,
         remarks: remarks || null,
         offlinePaymentRef,
+        countInReports,
         auditNote
       }
     })

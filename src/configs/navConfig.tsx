@@ -191,7 +191,6 @@ export const navItems: NavItem[] = [
           { label: 'Auction Payment', href: '/admin/settings/auction-payment' },
           { label: 'Release Allotment Letters', href: '/admin/settings/allotment-letters' },
           { label: 'Notification Board', href: '/admin/settings/notification-board' },
-          { label: 'Offline Payments', href: '/admin/settings/offline-payments' },
           { label: 'reCAPTCHA', href: '/admin/settings/recaptcha' },
           { label: 'Contact & Social', href: '/admin/settings/contact' },
           { label: 'Coming Soon Mode', href: '/admin/settings/coming-soon' }

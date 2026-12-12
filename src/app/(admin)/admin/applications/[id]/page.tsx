@@ -18,7 +18,6 @@ import { getApplicationStatusConfig } from '@/lib/applications/status-config'
 import { logAudit } from '@/lib/audit/log'
 import { getCurrentUserPermissions, requirePermission } from '@/lib/rbac/authorize'
 import { decodeId, encodeId } from '@/lib/security/opaque-id'
-import { getOfflinePaymentSettings } from '@/lib/settings/offline-payment'
 import { formatDateTime, parseIstDateTime } from '@/lib/format-date'
 import ApplicationAllotmentPaymentTab from '@/views/admin/applications/ApplicationAllotmentPaymentTab'
 import ApplicationDecisionActions from '@/views/admin/applications/ApplicationDecisionActions'
@@ -383,11 +382,12 @@ const ApplicationDetailPage = async ({
         amount_paise: number
         status: string
         razorpay_order_id: string | null
+        count_in_reports: number
         created_at: string
         updated_at: string
       }>
     >(
-      `SELECT id, purpose, amount_paise, status, razorpay_order_id, created_at, updated_at
+      `SELECT id, purpose, amount_paise, status, razorpay_order_id, count_in_reports, created_at, updated_at
        FROM payments
        WHERE application_id = ?
        ORDER BY id ASC`,
@@ -467,11 +467,10 @@ const ApplicationDetailPage = async ({
     return { auditEntries, notificationEntries, approvalChecklist, paymentRows, transactionRows, drawAllocationRows, reminderLogRows }
   })
 
-  const [connectionA, connectionB, permissions, offlinePaymentSettings] = await Promise.all([
+  const [connectionA, connectionB, permissions] = await Promise.all([
     connectionAPromise,
     connectionBPromise,
-    getCurrentUserPermissions(),
-    getOfflinePaymentSettings()
+    getCurrentUserPermissions()
   ])
 
   const {
@@ -1493,7 +1492,6 @@ const ApplicationDetailPage = async ({
               canSendReminder={!!permissions?.has('payment:reminder')}
               allotmentLetterReleasedAt={app.allotment_letter_released_at}
               canReleaseAllotmentLetter={!!permissions?.has('allotment:perform')}
-              offlinePaymentsCountInReports={offlinePaymentSettings.countInReports}
             />
           </TabsContent>
         )}

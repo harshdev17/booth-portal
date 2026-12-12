@@ -22,6 +22,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const remarks = typeof body?.remarks === 'string' ? body.remarks.trim() : ''
   const rawPaymentDate = typeof body?.paymentDate === 'string' ? body.paymentDate.trim() : ''
   const paidAtValue = /^\d{4}-\d{2}-\d{2}$/.test(rawPaymentDate) ? `${rawPaymentDate} 12:00:00` : null
+  // Per-payment, decided by the admin at the moment of marking THIS payment
+  // paid (migration 0104) — never silently defaults to false on a
+  // missing/malformed value, only an explicit `false` excludes it.
+  const countInReports = body?.countInReports !== false
 
   const amountPaise = amountRupees * 100
   const methodSlug = paymentMethod.toUpperCase().replace(/[^A-Z0-9]/g, '') || 'CASH'
@@ -53,13 +57,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       }
 
       await tx(
-        `INSERT INTO payments (application_id, purpose, amount_paise, status, razorpay_order_id)
-         VALUES (?, 'pay_now', ?, 'success', ?)
+        `INSERT INTO payments (application_id, purpose, amount_paise, status, razorpay_order_id, count_in_reports)
+         VALUES (?, 'pay_now', ?, 'success', ?, ?)
          ON DUPLICATE KEY UPDATE
            amount_paise = VALUES(amount_paise),
            status = 'success',
-           razorpay_order_id = VALUES(razorpay_order_id)`,
-        [applicationId, amountPaise, offlinePaymentRef]
+           razorpay_order_id = VALUES(razorpay_order_id),
+           count_in_reports = VALUES(count_in_reports)`,
+        [applicationId, amountPaise, offlinePaymentRef, countInReports ? 1 : 0]
       )
 
       await tx(`UPDATE applications SET status = 'allotted' WHERE id = ? AND status = 'payment_required'`, [applicationId])
@@ -92,7 +97,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         amountRupees,
         referenceNumber: referenceNumber || null,
         remarks: remarks || null,
-        offlinePaymentRef
+        offlinePaymentRef,
+        countInReports
       }
     })
 

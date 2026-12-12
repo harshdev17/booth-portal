@@ -1,0 +1,12 @@
+-- Migration 0104: per-payment "count in reports" flag, replacing the
+-- global offline_payment_settings toggle (migration 0103) — the client
+-- wants this decided booth/application-specific at the moment an admin
+-- marks THAT payment as paid, not as one system-wide switch affecting
+-- every offline payment uniformly ("booth specific hoga ye", 2026-12-13).
+--
+-- Defaults to 1 (counted) for every existing row, including existing
+-- offline/cash payments — there is no way to know retroactively what each
+-- admin would have chosen, so nothing is auto-excluded; only new offline
+-- payments going forward get an explicit value from the Mark-as-Paid
+-- dialog's own checkbox.
+ALTER TABLE payments ADD COLUMN count_in_reports TINYINT(1) NOT NULL DEFAULT 1 AFTER status;

@@ -19,7 +19,6 @@ import { Badge } from '@/components/ui/badge'
 import KpiCard from '@/components/shared/KpiCard'
 import { withPooledConnection } from '@/lib/db/client'
 import { getCurrentUserPermissions, requirePermission } from '@/lib/rbac/authorize'
-import { getOfflinePaymentSettings, OFFLINE_PAYMENT_MARKER_SQL } from '@/lib/settings/offline-payment'
 import CategoryBreakdownChart from '@/views/admin/dashboard/CategoryBreakdownChart'
 import SubmissionsTrendChart from '@/views/admin/dashboard/SubmissionsTrendChart'
 
@@ -37,8 +36,10 @@ const DashboardPage = async () => {
   // needs it granted explicitly from the Permission Matrix.
   const session = await requirePermission('dashboard:view')
   const permissions = await getCurrentUserPermissions()
-  const { countInReports } = await getOfflinePaymentSettings()
-  const offlineExclusionSql = countInReports ? '' : `AND NOT (${OFFLINE_PAYMENT_MARKER_SQL})`
+  // Unconditional, per-payment exclusion (migration 0104) — decided by the
+  // admin at the moment each offline payment was marked paid, not a global
+  // setting.
+  const offlineExclusionSql = 'AND count_in_reports = 1'
 
   // Dashboard previously showed every card/link to every logged-in staff
   // account regardless of permission, including hardcoded `/admin/draw` and

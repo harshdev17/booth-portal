@@ -22,7 +22,6 @@ import { getPaymentStatusConfig } from '@/lib/applications/status-config'
 import { query } from '@/lib/db/client'
 import { parsePageSize, resolveLimit } from '@/lib/pagination'
 import { getCurrentUserPermissions, requirePermission } from '@/lib/rbac/authorize'
-import { getOfflinePaymentSettings, OFFLINE_PAYMENT_MARKER_SQL } from '@/lib/settings/offline-payment'
 import { maskIdentifier } from '@/lib/security/mask'
 import { encodeId } from '@/lib/security/opaque-id'
 import AutoSubmitSearchInput from '@/components/shared/AutoSubmitSearchInput'
@@ -86,12 +85,10 @@ const PaymentsAdminPage = async ({
   const permissions = await getCurrentUserPermissions()
   const canReconcile = !!permissions?.has('payment:reconcile')
 
-  // Excludes offline/cash "Mark as Paid" payments from every total/list on
-  // this page when the admin-controlled toggle is off (default) — see
-  // getOfflinePaymentSettings() for why this is a toggle, not a hardcoded
-  // removal.
-  const { countInReports } = await getOfflinePaymentSettings()
-  const offlineExclusionSql = countInReports ? '' : `AND NOT (p.${OFFLINE_PAYMENT_MARKER_SQL})`
+  // Excludes any payment the admin chose to keep out of reports at the
+  // moment they marked it paid (per-payment `count_in_reports`, migration
+  // 0104) — unconditional, not gated on a global setting.
+  const offlineExclusionSql = 'AND p.count_in_reports = 1'
 
   const { q, status, category, purpose, method, sort = 'date', dir = 'desc', page: pageParam, pageSize: pageSizeParam } =
     await searchParams
@@ -130,14 +127,14 @@ const PaymentsAdminPage = async ({
 
   // An explicit method=offline (from clicking a "Payment in Bank" category
   // card) means the admin WANTS to see exactly those excluded rows, so it
-  // overrides the toggle's own blanket exclusion below rather than fighting
-  // it — the two conditions would otherwise cancel any result out entirely.
+  // overrides the default blanket exclusion below rather than fighting it —
+  // the two conditions would otherwise cancel any result out entirely.
   if (method === 'offline') {
-    conditions.push(`p.${OFFLINE_PAYMENT_MARKER_SQL}`)
+    conditions.push('p.count_in_reports = 0')
   } else if (method === 'online') {
-    conditions.push(`NOT (p.${OFFLINE_PAYMENT_MARKER_SQL})`)
-  } else if (!countInReports) {
-    conditions.push(`NOT (p.${OFFLINE_PAYMENT_MARKER_SQL})`)
+    conditions.push('p.count_in_reports = 1')
+  } else {
+    conditions.push('p.count_in_reports = 1')
   }
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
@@ -176,8 +173,8 @@ const PaymentsAdminPage = async ({
     // collected so far (0 until the first payment comes in).
     query<Array<{ category_slug: string; category_name: string; total_amount: number; count: number }>>(
       `SELECT c.slug AS category_slug, c.name AS category_name,
-              COALESCE(SUM(CASE WHEN p.status = 'success'${countInReports ? '' : ` AND NOT (p.${OFFLINE_PAYMENT_MARKER_SQL})`} THEN p.amount_paise END), 0) AS total_amount,
-              COUNT(CASE WHEN p.status = 'success'${countInReports ? '' : ` AND NOT (p.${OFFLINE_PAYMENT_MARKER_SQL})`} THEN 1 END) AS count
+              COALESCE(SUM(CASE WHEN p.status = 'success' AND p.count_in_reports = 1 THEN p.amount_paise END), 0) AS total_amount,
+              COUNT(CASE WHEN p.status = 'success' AND p.count_in_reports = 1 THEN 1 END) AS count
        FROM categories c
        LEFT JOIN applications a ON a.category_id = c.id
        LEFT JOIN payments p ON p.application_id = a.id AND p.purpose = 'pay_now'
@@ -191,14 +188,15 @@ const PaymentsAdminPage = async ({
        ORDER BY total_amount DESC, c.name ASC`
     ),
 
-    // Separate "Payment in Bank" breakdown — the offline/cash payments that
-    // the above "Allotment Fee Collected by Category" total now excludes
-    // (when the toggle is off) still need to be visible SOMEWHERE on this
-    // page, per explicit request (2026-12-13): "payment in bank ka ek
-    // section bana do ... jis cat ki offline payments aayi hai, unka naam aa
-    // jaaye". Shown regardless of the toggle's state — an admin should
-    // always be able to see which categories have offline money sitting
-    // outside the main total, not just while it's hidden from that total.
+    // Separate "Payment in Bank" breakdown — payments the admin chose to
+    // keep out of the main total (per-payment `count_in_reports = 0`,
+    // migration 0104) still need to be visible SOMEWHERE on this page, per
+    // explicit request (2026-12-13): "payment in bank ka ek section bana do
+    // ... jis cat ki offline payments aayi hai, unka naam aa jaaye". Keyed
+    // on `count_in_reports`, not the OFFLINE- marker — this section's real
+    // meaning is "payments currently excluded from the total", which today
+    // only ever happens via the offline Mark-as-Paid flow, but isn't
+    // definitionally the same thing.
     query<Array<{ category_slug: string; category_name: string; total_amount: number; count: number }>>(
       `SELECT c.slug AS category_slug, c.name AS category_name,
               COALESCE(SUM(p.amount_paise), 0) AS total_amount,
@@ -206,7 +204,7 @@ const PaymentsAdminPage = async ({
        FROM payments p
        JOIN applications a ON a.id = p.application_id
        JOIN categories c ON c.id = a.category_id
-       WHERE p.purpose = 'pay_now' AND p.status = 'success' AND p.${OFFLINE_PAYMENT_MARKER_SQL}
+       WHERE p.purpose = 'pay_now' AND p.status = 'success' AND p.count_in_reports = 0
        GROUP BY c.id, c.slug, c.name
        ORDER BY total_amount DESC, c.name ASC`
     ),
