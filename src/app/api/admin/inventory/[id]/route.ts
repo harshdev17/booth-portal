@@ -19,9 +19,20 @@ type UpdateBody = {
   stallNumber?: unknown
   shopType?: unknown
   categoryName?: unknown
+  isNewCategory?: unknown
+  newCategoryFee?: unknown
   direction?: unknown
   emdAmountPaise?: unknown
   status?: unknown
+}
+
+function slugify(value: string) {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 150)
 }
 
 /**
@@ -55,6 +66,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const shopType = body.shopType === 'single' || body.shopType === 'double' ? body.shopType : null
     const categoryName = typeof body.categoryName === 'string' ? body.categoryName.trim() : ''
     const direction = typeof body.direction === 'string' && body.direction.trim() ? body.direction.trim() : null
+    const isNewCategory = Boolean(body.isNewCategory)
+    const newCategoryFeePaise = Math.max(0, Math.round(Number(body.newCategoryFee || 0) * 100))
     const emdAmountRaw = body.emdAmountPaise
 
     const emdAmountPaise =
@@ -128,7 +141,33 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       [categoryName, categoryName]
     )
 
-    const categoryId = categoryRows[0]?.id
+    let categoryId = categoryRows[0]?.id
+    let resolvedEmdAmountPaise = emdAmountPaise
+
+    // Same on-the-fly category creation as the Add Stall flow (POST
+    // /api/admin/inventory) — an admin re-categorizing an existing Available
+    // stall into a brand-new category (not yet in the dropdown) shouldn't
+    // need a separate category-management screen that doesn't exist yet
+    // (confirmed live, 2026-12-13: "new cat bana ni iske liye").
+    if (!categoryId && isNewCategory && categoryName) {
+      const eventRows = await query<Array<{ id: number }>>(`SELECT id FROM events WHERE status = 'active' ORDER BY id DESC LIMIT 1`)
+      const eventId = eventRows[0]?.id ?? 1
+      const baseSlug = slugify(categoryName) || `cat-${Date.now()}`
+      const taken = await query<Array<{ slug: string }>>(`SELECT slug FROM categories WHERE slug LIKE ?`, [`${baseSlug}%`])
+      const slug = taken.some(row => row.slug === baseSlug) ? `${baseSlug}-${taken.length + 1}` : baseSlug
+
+      const newCatResult = await query<{ insertId: number }>(
+        `INSERT INTO categories (
+           event_id, slug, name, selection_method, status, fee_paise,
+           allotment_amount_paise, allotment_payment_enabled, allotment_payment_deadline_at,
+           is_direct_allotment, display_order
+         ) VALUES (?, ?, ?, 'manual', 'draft', 0, ?, ?, DATE_ADD(NOW(), INTERVAL 3 DAY), 1, 9999)`,
+        [eventId, slug, categoryName, newCategoryFeePaise, newCategoryFeePaise > 0 ? 1 : 0]
+      )
+
+      categoryId = newCatResult.insertId
+      resolvedEmdAmountPaise = emdAmountPaise ?? newCategoryFeePaise
+    }
 
     if (!categoryId) {
       return NextResponse.json({ error: `Unknown category: "${categoryName}".` }, { status: 400 })
@@ -172,7 +211,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       `UPDATE shop_units
        SET stall_number = ?, shop_type = ?, category_id = ?, direction = ?, emd_amount_paise = ?, status = ?
        WHERE id = ?`,
-      [stallNumber, shopType, categoryId, direction, emdAmountPaise, nextStatus, shopUnitId]
+      [stallNumber, shopType, categoryId, direction, resolvedEmdAmountPaise, nextStatus, shopUnitId]
     )
 
     await logAudit({

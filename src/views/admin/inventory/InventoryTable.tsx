@@ -154,6 +154,9 @@ type StallFormState = {
   stallNumber: string
   shopType: 'single' | 'double' | ''
   categoryName: string
+  categoryMode: 'existing' | 'new'
+  newCategoryName: string
+  newCategoryFee: string
   direction: string
   emdAmount: string
   status: ShopUnitRowData['status']
@@ -173,6 +176,9 @@ const EMPTY_FORM: StallFormState = {
   stallNumber: '',
   shopType: '',
   categoryName: '',
+  categoryMode: 'existing',
+  newCategoryName: '',
+  newCategoryFee: '',
   direction: '',
   emdAmount: '',
   status: 'available',
@@ -1400,6 +1406,9 @@ const InventoryTable = ({
       stallNumber: row.stallNumber,
       shopType: row.shopType,
       categoryName: row.categoryName,
+      categoryMode: 'existing',
+      newCategoryName: '',
+      newCategoryFee: '',
       direction: row.direction ?? '',
       emdAmount: row.emdAmountPaise !== null ? String(row.emdAmountPaise / 100) : '',
       status: row.status,
@@ -1649,7 +1658,9 @@ const InventoryTable = ({
   const handleEditSubmit = async () => {
     if (!editingRow) return
 
-    if (!editForm.stallNumber.trim() || !editForm.shopType || !editForm.categoryName) {
+    const finalEditCategory = (editForm.categoryMode === 'new' ? editForm.newCategoryName : editForm.categoryName).trim()
+
+    if (!editForm.stallNumber.trim() || !editForm.shopType || !finalEditCategory) {
       setEditError('Booth/Stall number, type, and category are required.')
 
       return
@@ -1721,7 +1732,9 @@ const InventoryTable = ({
         body: JSON.stringify({
           stallNumber: editForm.stallNumber.trim(),
           shopType: editForm.shopType,
-          categoryName: editForm.categoryName,
+          categoryName: finalEditCategory,
+          isNewCategory: editForm.categoryMode === 'new',
+          newCategoryFee: editForm.newCategoryFee.trim(),
           direction: editForm.direction.trim() || null,
           emdAmountPaise: editForm.emdAmount.trim() ? Math.round(Number(editForm.emdAmount) * 100) : null,
           status: editForm.status
@@ -1764,7 +1777,7 @@ const InventoryTable = ({
                   ...r,
                   stallNumber: editForm.stallNumber.trim(),
                   shopType: editForm.shopType as 'single' | 'double',
-                  categoryName: editForm.categoryName,
+                  categoryName: finalEditCategory,
                   direction: editForm.direction.trim() || null,
                   status: linkData.shopStatus || (Number(editForm.emdAmount || 0) > 0 ? 'reserved' : 'allotted'),
                   isDirectAllotment: true,
@@ -1812,7 +1825,7 @@ const InventoryTable = ({
                   ...r,
                   stallNumber: editForm.stallNumber.trim(),
                   shopType: editForm.shopType as 'single' | 'double',
-                  categoryName: editForm.categoryName,
+                  categoryName: finalEditCategory,
                   direction: editForm.direction.trim() || null,
                   status: allotData.shopStatus || 'allotted',
                   isDirectAllotment: true,
@@ -1834,7 +1847,7 @@ const InventoryTable = ({
                   ...r,
                   stallNumber: editForm.stallNumber.trim(),
                   shopType: editForm.shopType as 'single' | 'double',
-                  categoryName: editForm.categoryName,
+                  categoryName: finalEditCategory,
                   direction: editForm.direction.trim() || null,
                   emdAmountPaise: editForm.emdAmount.trim() ? Math.round(Number(editForm.emdAmount) * 100) : null,
                   status: editForm.status
@@ -3778,37 +3791,89 @@ const InventoryTable = ({
             </div>
 
             <div className='grid gap-1.5'>
-              <Label>Category <span className='text-destructive'>*</span></Label>
-              <Select
-                value={editForm.categoryName || undefined}
-                disabled={Boolean(
+              <div className='flex items-center justify-between'>
+                <Label>Category <span className='text-destructive'>*</span></Label>
+                {!Boolean(
                   editingRow?.status === 'allotted' ||
                   editingRow?.paymentStatus === 'success' ||
                   editingRow?.paymentStatus === 'paid' ||
                   editingRow?.isDirectAllotment
+                ) && (
+                  <button
+                    type='button'
+                    onClick={() => setEditForm(prev => ({
+                      ...prev,
+                      categoryMode: prev.categoryMode === 'existing' ? 'new' : 'existing',
+                      categoryName: '',
+                      newCategoryName: '',
+                      newCategoryFee: '',
+                      emdAmount: ''
+                    }))}
+                    className='text-xs text-primary font-medium hover:underline'
+                  >
+                    {editForm.categoryMode === 'existing' ? '+ Create New Category' : '← Select Existing'}
+                  </button>
                 )}
-                onValueChange={value =>
-                  setEditForm(prev => ({
-                    ...prev,
-                    categoryName: value ?? '',
-                    emdAmount: resolveCategoryFeeRupees(categoryFeesByName, value ?? '', prev.shopType)
-                  }))
-                }
-              >
-                <SelectTrigger className='w-full'>
-                  <SelectValue placeholder='Select category' />
-                </SelectTrigger>
-                <SelectContent>
-                  {availableCategories.map(name => (
-                    <SelectItem key={name} value={name}>
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className='text-[11px] text-muted-foreground'>
-                Changing category auto-fills the Stall Amount below from that category's configured fee — stays editable.
-              </p>
+              </div>
+              {editForm.categoryMode === 'existing' ? (
+                <>
+                  <Select
+                    value={editForm.categoryName || undefined}
+                    disabled={Boolean(
+                      editingRow?.status === 'allotted' ||
+                      editingRow?.paymentStatus === 'success' ||
+                      editingRow?.paymentStatus === 'paid' ||
+                      editingRow?.isDirectAllotment
+                    )}
+                    onValueChange={value =>
+                      setEditForm(prev => ({
+                        ...prev,
+                        categoryName: value ?? '',
+                        emdAmount: resolveCategoryFeeRupees(categoryFeesByName, value ?? '', prev.shopType)
+                      }))
+                    }
+                  >
+                    <SelectTrigger className='w-full'>
+                      <SelectValue placeholder='Select category' />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {availableCategories.map(name => (
+                        <SelectItem key={name} value={name}>
+                          {name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className='text-[11px] text-muted-foreground'>
+                    Changing category auto-fills the Stall Amount below from that category's configured fee — stays editable.
+                  </p>
+                </>
+              ) : (
+                <div className='space-y-2.5'>
+                  <Input
+                    value={editForm.newCategoryName}
+                    onChange={e => setEditForm(prev => ({ ...prev, newCategoryName: e.target.value }))}
+                    placeholder='New Category Name (e.g. VIP Enclosure / Govt Pavilions)'
+                    autoFocus
+                  />
+                  <div className='grid gap-1'>
+                    <Label htmlFor='edit-new-cat-fee' className='text-xs font-semibold'>
+                      Initial Stall / Allotment Amount in ₹ (optional)
+                    </Label>
+                    <Input
+                      id='edit-new-cat-fee'
+                      type='number'
+                      min='0'
+                      value={editForm.newCategoryFee}
+                      onChange={e => setEditForm(prev => ({ ...prev, newCategoryFee: e.target.value }))}
+                      placeholder='e.g. 30000'
+                    />
+                    <p className='text-[11px] text-muted-foreground'>
+                      Note: You can manage and update category fees, GST, and payment deadlines anytime from <strong>Settings &gt; Category Configuration</strong>. Future stalls added to this category will automatically share this price.
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className='grid gap-1.5'>
