@@ -112,8 +112,19 @@ const PaymentsAdminPage = async ({
   }
 
   if (purpose && purpose !== 'all') {
-    conditions.push('p.purpose = ?')
-    params.push(purpose)
+    // A comma-separated value (from the "Auction Fees" KPI card, which
+    // covers both auction_fee and auction_final — there's no single
+    // `payments.purpose` value for "any auction payment") expands to an IN
+    // clause; a normal single value stays an exact match.
+    const purposeValues = purpose.split(',').filter(Boolean)
+
+    if (purposeValues.length > 1) {
+      conditions.push(`p.purpose IN (${purposeValues.map(() => '?').join(', ')})`)
+      params.push(...purposeValues)
+    } else {
+      conditions.push('p.purpose = ?')
+      params.push(purpose)
+    }
   }
 
   if (q && q.trim()) {
@@ -328,6 +339,7 @@ const PaymentsAdminPage = async ({
           icon={CreditCardIcon}
           accentColor='text-emerald-700'
           hint={`${successRow?.count ?? 0} successful payment(s)`}
+          href={buildUrl({ status: 'success', purpose: 'all', category: 'all', method: '', page: 1 })}
           compact
         />
         <KpiCard
@@ -336,6 +348,7 @@ const PaymentsAdminPage = async ({
           icon={IndianRupeeIcon}
           accentColor='text-blue-700'
           hint={`${registrationCount} payment(s)`}
+          href={buildUrl({ status: 'success', purpose: 'registration', category: 'all', method: '', page: 1 })}
           compact
         />
         <KpiCard
@@ -344,6 +357,7 @@ const PaymentsAdminPage = async ({
           icon={IndianRupeeIcon}
           accentColor='text-amber-700'
           hint={`${allotmentCount} payment(s)`}
+          href={buildUrl({ status: 'success', purpose: 'pay_now', category: 'all', method: '', page: 1 })}
           compact
         />
         <KpiCard
@@ -352,6 +366,7 @@ const PaymentsAdminPage = async ({
           icon={GavelIcon}
           accentColor='text-rose-700'
           hint={`${auctionCount} payment(s)`}
+          href={buildUrl({ status: 'success', purpose: 'auction_fee,auction_final', category: 'all', method: '', page: 1 })}
           compact
         />
         <KpiCard
@@ -360,6 +375,7 @@ const PaymentsAdminPage = async ({
           icon={ClockIcon}
           accentColor='text-amber-700'
           hint='Order created, awaiting checkout'
+          href={buildUrl({ status: 'pending', purpose: 'all', category: 'all', method: '', page: 1 })}
           compact
         />
         <KpiCard
@@ -368,6 +384,7 @@ const PaymentsAdminPage = async ({
           icon={XCircleIcon}
           accentColor='text-red-700'
           hint='Signature mismatch or gateway failure'
+          href={buildUrl({ status: 'failed', purpose: 'all', category: 'all', method: '', page: 1 })}
           compact
         />
       </div>
