@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import { query } from '@/lib/db/client'
 import { requirePermission } from '@/lib/rbac/authorize'
 import { parsePageSize, resolveLimit } from '@/lib/pagination'
+import { getPhysicalBoothCount } from '@/lib/inventory/stall-range'
 import PoliceAllottedStallsView, { type PoliceAllottedItem } from '@/views/police/PoliceAllottedStallsView'
 
 export const metadata: Metadata = {
@@ -81,8 +82,8 @@ export default async function AdminPoliceStallsPage({
     query<Array<{ id: number; name: string; slug: string; is_direct_allotment: number }>>(
       `SELECT id, name, slug, is_direct_allotment FROM categories WHERE status != 'archived' AND external_apply_url IS NULL ORDER BY is_direct_allotment ASC, display_order ASC`
     ),
-    query<Array<{ count: number }>>(
-      `SELECT COUNT(DISTINCT su.id) AS count
+    query<Array<{ stall_number: string; application_id: number | null; da_id: number | null }>>(
+      `SELECT su.stall_number, a.id AS application_id, da.id AS da_id
        FROM shop_units su
        LEFT JOIN applications a ON a.id = su.allotted_to_application_id
        LEFT JOIN (
@@ -104,7 +105,19 @@ export default async function AdminPoliceStallsPage({
   ])
 
   const total = totalRows[0]?.count ?? 0
-  const totalAllottedStalls = totalUnitsCount[0]?.count ?? 0
+
+  // "Allotted Booths/Stalls" counts physical booths (a combined "396-401"
+  // row is 6 booths, not 1), matching the same convention Inventory and the
+  // Dashboard already use (src/lib/inventory/stall-range.ts). "Allotted
+  // Candidates/Vendors" counts distinct applicants instead — an applicant
+  // whose allotment spans more than one shop_units row must not be
+  // double-counted as two separate candidates (confirmed live, 2026-12-13:
+  // both cards wrongly showed the same raw shop_units row count, 676).
+  const totalAllottedStalls = totalUnitsCount.reduce((sum, row) => sum + getPhysicalBoothCount(row.stall_number), 0)
+  const distinctCandidateKeys = new Set(
+    totalUnitsCount.map(row => (row.application_id ? `app:${row.application_id}` : row.da_id ? `da:${row.da_id}` : `su:${row.stall_number}`))
+  )
+  const totalAllottedCandidates = distinctCandidateKeys.size
 
   const queryParams = [...params]
   let limitClause = ''
@@ -182,7 +195,7 @@ export default async function AdminPoliceStallsPage({
       allottedApps={allottedApps}
       total={total}
       categoryList={categoryList}
-      totalAllottedCount={totalAllottedStalls}
+      totalAllottedCount={totalAllottedCandidates}
       totalUnitsCount={totalAllottedStalls}
       page={page}
       pageSize={pageSize}

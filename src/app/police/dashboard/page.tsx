@@ -4,6 +4,7 @@ import { query } from '@/lib/db/client'
 import { decryptAadhaar } from '@/lib/applications/aadhaar-crypto'
 import { requirePermission } from '@/lib/rbac/authorize'
 import { parsePageSize, resolveLimit } from '@/lib/pagination'
+import { getPhysicalBoothCount } from '@/lib/inventory/stall-range'
 import PoliceAllottedStallsView, { type PoliceAllottedItem } from '@/views/police/PoliceAllottedStallsView'
 
 export const metadata: Metadata = {
@@ -84,8 +85,8 @@ export default async function PoliceDashboardPage({
     query<Array<{ id: number; name: string; slug: string; is_direct_allotment: number }>>(
       `SELECT id, name, slug, is_direct_allotment FROM categories WHERE status != 'archived' AND external_apply_url IS NULL ORDER BY is_direct_allotment ASC, display_order ASC`
     ),
-    query<Array<{ count: number }>>(
-      `SELECT COUNT(DISTINCT su.id) AS count
+    query<Array<{ stall_number: string; application_id: number | null; da_id: number | null }>>(
+      `SELECT su.stall_number, a.id AS application_id, da.id AS da_id
        FROM shop_units su
        JOIN categories c ON c.id = su.category_id
        LEFT JOIN applications a ON a.id = su.allotted_to_application_id
@@ -109,7 +110,15 @@ export default async function PoliceDashboardPage({
   ])
 
   const total = totalRows[0]?.count ?? 0
-  const totalAllottedStalls = totalUnitsCount[0]?.count ?? 0
+
+  // See src/app/(admin)/admin/police-stalls/page.tsx for why these two are
+  // computed separately instead of reusing the same raw shop_units row count
+  // (confirmed live, 2026-12-13: both cards wrongly showed the same 676).
+  const totalAllottedStalls = totalUnitsCount.reduce((sum, row) => sum + getPhysicalBoothCount(row.stall_number), 0)
+  const distinctCandidateKeys = new Set(
+    totalUnitsCount.map(row => (row.application_id ? `app:${row.application_id}` : row.da_id ? `da:${row.da_id}` : `su:${row.stall_number}`))
+  )
+  const totalAllottedCandidates = distinctCandidateKeys.size
 
   const queryParams = [...params]
   let limitClause = ''
@@ -234,7 +243,7 @@ export default async function PoliceDashboardPage({
       allottedApps={allottedApps}
       total={total}
       categoryList={categoryList}
-      totalAllottedCount={totalAllottedStalls}
+      totalAllottedCount={totalAllottedCandidates}
       totalUnitsCount={totalAllottedStalls}
       page={page}
       pageSize={pageSize}
