@@ -340,6 +340,7 @@ const PaymentsAdminPage = async ({
           accentColor='text-emerald-700'
           hint={`${successRow?.count ?? 0} successful payment(s)`}
           href={buildUrl({ status: 'success', purpose: 'all', category: 'all', method: '', page: 1 })}
+          active={status === 'success' && (!purpose || purpose === 'all') && (!category || category === 'all') && !method}
           compact
         />
         <KpiCard
@@ -349,6 +350,7 @@ const PaymentsAdminPage = async ({
           accentColor='text-blue-700'
           hint={`${registrationCount} payment(s)`}
           href={buildUrl({ status: 'success', purpose: 'registration', category: 'all', method: '', page: 1 })}
+          active={status === 'success' && purpose === 'registration'}
           compact
         />
         <KpiCard
@@ -358,6 +360,7 @@ const PaymentsAdminPage = async ({
           accentColor='text-amber-700'
           hint={`${allotmentCount} payment(s)`}
           href={buildUrl({ status: 'success', purpose: 'pay_now', category: 'all', method: '', page: 1 })}
+          active={status === 'success' && purpose === 'pay_now'}
           compact
         />
         <KpiCard
@@ -367,6 +370,7 @@ const PaymentsAdminPage = async ({
           accentColor='text-rose-700'
           hint={`${auctionCount} payment(s)`}
           href={buildUrl({ status: 'success', purpose: 'auction_fee,auction_final', category: 'all', method: '', page: 1 })}
+          active={status === 'success' && purpose === 'auction_fee,auction_final'}
           compact
         />
         <KpiCard
@@ -376,6 +380,7 @@ const PaymentsAdminPage = async ({
           accentColor='text-amber-700'
           hint='Order created, awaiting checkout'
           href={buildUrl({ status: 'pending', purpose: 'all', category: 'all', method: '', page: 1 })}
+          active={status === 'pending'}
           compact
         />
         <KpiCard
@@ -385,6 +390,7 @@ const PaymentsAdminPage = async ({
           accentColor='text-red-700'
           hint='Signature mismatch or gateway failure'
           href={buildUrl({ status: 'failed', purpose: 'all', category: 'all', method: '', page: 1 })}
+          active={status === 'failed'}
           compact
         />
       </div>

@@ -14,6 +14,8 @@ type KpiCardProps = {
   hint?: string
   href?: string
   compact?: boolean
+  /** Highlights the card as the currently-applied filter, same convention as the category filter chips beside it. */
+  active?: boolean
 }
 
 /**
@@ -26,9 +28,13 @@ type KpiCardProps = {
  * KPI card design meant to be reused everywhere rather than each page
  * inventing its own variant.
  */
-const KpiCard = ({ label, value, icon: Icon, accentColor = 'text-[#0c2847]', hint, href, compact }: KpiCardProps) => {
+const KpiCard = ({ label, value, icon: Icon, accentColor = 'text-[#0c2847]', hint, href, compact, active }: KpiCardProps) => {
   const content = (
-    <Card className={`h-full shadow-xs transition hover:shadow-sm ${compact ? 'gap-0 py-3' : ''}`}>
+    <Card
+      className={`h-full shadow-xs transition hover:shadow-sm ${compact ? 'gap-0 py-3' : ''} ${
+        active ? 'border-[#0c2847] ring-1 ring-[#0c2847]' : ''
+      }`}
+    >
       <CardContent className={`flex items-start justify-between gap-3 ${compact ? 'px-3' : 'pt-5'}`}>
         <div className='min-w-0'>
           <p
