@@ -1850,6 +1850,7 @@ const InventoryTable = ({
                   categoryName: finalEditCategory,
                   direction: editForm.direction.trim() || null,
                   emdAmountPaise: editForm.emdAmount.trim() ? Math.round(Number(editForm.emdAmount) * 100) : null,
+                  paymentAmountPaise: null,
                   status: editForm.status
                 }
               : r
