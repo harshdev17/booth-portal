@@ -67,19 +67,30 @@ const DashboardPage = async () => {
   // 2026-11-14).
   const [batchA, batchB, batchC] = await Promise.all([
     withPooledConnection(async q => ({
+      // external_apply_url categories (Mela Ground/Saras Jyotisar) are
+      // excluded here too, matching the Applications list page's own
+      // "Total Applications" stat (statsConditions in that page) — those
+      // applicants submit via an external Google Form, not this system's own
+      // apply flow, so counting them here inflated Dashboard's total above
+      // the Applications page's (confirmed live, 2026-12-13: 1679 vs 1544).
       statusRows: await q<Array<{ status: string; count: number }>>(
-        `SELECT status, COUNT(*) AS count FROM applications WHERE status != 'draft' GROUP BY status`
+        `SELECT a.status, COUNT(*) AS count FROM applications a
+         JOIN categories c ON c.id = a.category_id
+         WHERE a.status != 'draft' AND c.external_apply_url IS NULL
+         GROUP BY a.status`
       ),
       categoryRows: await q<Array<{ category: string; count: number }>>(
         `SELECT c.name AS category, COUNT(*) AS count FROM applications a
          JOIN categories c ON c.id = a.category_id
-         WHERE a.status != 'draft'
+         WHERE a.status != 'draft' AND c.external_apply_url IS NULL
          GROUP BY c.name ORDER BY count DESC LIMIT 10`
       ),
       trendRows: await q<Array<{ date: string; count: number }>>(
-        `SELECT DATE(created_at) AS date, COUNT(*) AS count FROM applications
-         WHERE status != 'draft' AND created_at >= DATE_SUB(CURDATE(), INTERVAL ${TREND_DAYS - 1} DAY)
-         GROUP BY DATE(created_at) ORDER BY date ASC`
+        `SELECT DATE(a.created_at) AS date, COUNT(*) AS count FROM applications a
+         JOIN categories c ON c.id = a.category_id
+         WHERE a.status != 'draft' AND c.external_apply_url IS NULL
+           AND a.created_at >= DATE_SUB(CURDATE(), INTERVAL ${TREND_DAYS - 1} DAY)
+         GROUP BY DATE(a.created_at) ORDER BY date ASC`
       )
     })).catch(() => ({
       statusRows: [] as Array<{ status: string; count: number }>,
