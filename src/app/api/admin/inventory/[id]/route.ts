@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { logAudit } from '@/lib/audit/log'
+import { resolveAllotmentAmountPaise } from '@/lib/applications/category-amount'
 import { query, withTransaction } from '@/lib/db/client'
 import { stallSpansOverlap } from '@/lib/inventory/stall-range'
 import { requirePermission } from '@/lib/rbac/authorize'
@@ -151,8 +152,16 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       )
     }
 
-    const categoryRows = await query<Array<{ id: number; status: string }>>(
-      `SELECT id, status FROM categories
+    const categoryRows = await query<
+      Array<{
+        id: number
+        status: string
+        allotment_amount_paise: number | null
+        allotment_amount_single_paise: number | null
+        allotment_amount_double_paise: number | null
+      }>
+    >(
+      `SELECT id, status, allotment_amount_paise, allotment_amount_single_paise, allotment_amount_double_paise FROM categories
        WHERE status != 'archived' AND (LOWER(TRIM(name)) = LOWER(TRIM(?)) OR LOWER(TRIM(slug)) = LOWER(TRIM(?)))
        LIMIT 1`,
       [categoryName, categoryName]
@@ -160,6 +169,16 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
     let categoryId = categoryRows[0]?.id
     let resolvedEmdAmountPaise = emdAmountPaise
+
+    // A blank/0 Stall Amount means "use the category's configured fee" —
+    // the frontend only shows that resolved value when the admin actively
+    // changes Category or Type, never when they simply leave Stall Amount
+    // untouched/cleared and save, so this was silently storing `null`
+    // instead (confirmed live, 2026-12-14: Edit dialog's own helper text
+    // promised this but the backend never actually looked the fee up).
+    if (!resolvedEmdAmountPaise && categoryRows[0]) {
+      resolvedEmdAmountPaise = resolveAllotmentAmountPaise(categoryRows[0], shopType)
+    }
 
     // Same on-the-fly category creation as the Add Stall flow (POST
     // /api/admin/inventory) — an admin re-categorizing an existing Available
