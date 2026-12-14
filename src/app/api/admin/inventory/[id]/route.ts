@@ -95,9 +95,18 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
 
     const rows = await query<
-      Array<{ id: number; stall_number: string; shop_type: string; category_id: number; direction: string | null; emd_amount_paise: number | null; status: string }>
+      Array<{
+        id: number
+        stall_number: string
+        shop_type: string
+        category_id: number
+        direction: string | null
+        emd_amount_paise: number | null
+        status: string
+        allotted_to_application_id: number | null
+      }>
     >(
-      `SELECT id, stall_number, shop_type, category_id, direction, emd_amount_paise, status FROM shop_units WHERE id = ? LIMIT 1`,
+      `SELECT id, stall_number, shop_type, category_id, direction, emd_amount_paise, status, allotted_to_application_id FROM shop_units WHERE id = ? LIMIT 1`,
       [shopUnitId]
     )
 
@@ -221,6 +230,23 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
        WHERE id = ?`,
       [stallNumber, shopType, categoryId, direction, resolvedEmdAmountPaise, nextStatus, shopUnitId]
     )
+
+    // A 'reserved' stall's Stall Amount here is the admin's source of truth
+    // for what the applicant still owes, but the actual pending pay_now
+    // payment row (what Applications/status page/Razorpay actually charges)
+    // lives separately and was never kept in sync — changing the amount
+    // here silently left the old amount live everywhere else (confirmed
+    // live, 2026-12-14). Only touch it while it's still pending/not yet
+    // paid — a completed payment's amount is a historical fact, not
+    // something this dialog should be able to rewrite.
+    if (existingUnit.status === 'reserved' && existingUnit.allotted_to_application_id && emdAmountPaise !== null) {
+      await query(
+        `UPDATE payments
+         SET amount_paise = ?
+         WHERE application_id = ? AND purpose = 'pay_now' AND status NOT IN ('success', 'paid')`,
+        [emdAmountPaise, existingUnit.allotted_to_application_id]
+      )
+    }
 
     await logAudit({
       actorUserId: session.userId,
