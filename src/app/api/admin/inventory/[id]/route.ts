@@ -94,13 +94,6 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       return NextResponse.json({ error: 'EMD amount must be a non-negative number.' }, { status: 400 })
     }
 
-    if (body.status !== undefined && status === null) {
-      return NextResponse.json(
-        { error: 'Status must be Available, Reserved for Direct Allotment, Cancelled, or Rejected.' },
-        { status: 400 }
-      )
-    }
-
     const rows = await query<
       Array<{ id: number; stall_number: string; shop_type: string; category_id: number; direction: string | null; emd_amount_paise: number | null; status: string }>
     >(
@@ -112,6 +105,21 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
     if (!existingUnit) {
       return NextResponse.json({ error: 'Booth/Stall unit not found.' }, { status: 404 })
+    }
+
+    // A stall already sitting in a non-editable status (e.g. 'reserved' —
+    // payment-pending, never hand-picked via this dropdown) still submits
+    // its own current status as part of the form; that isn't a request to
+    // CHANGE status, so it must not be rejected outright — only a genuine
+    // attempt to move to some other unrecognized value should be (confirmed
+    // live, 2026-12-14: this 400 was blocking editing the Stall Amount on
+    // "Reserved for Payment" stalls, since the whole PATCH failed before the
+    // amount update ever ran).
+    if (body.status !== undefined && status === null && body.status !== existingUnit.status) {
+      return NextResponse.json(
+        { error: 'Status must be Available, Reserved for Direct Allotment, Cancelled, or Rejected.' },
+        { status: 400 }
+      )
     }
 
     if (existingUnit.status === 'allotted') {
