@@ -258,12 +258,12 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     // live, 2026-12-14). Only touch it while it's still pending/not yet
     // paid — a completed payment's amount is a historical fact, not
     // something this dialog should be able to rewrite.
-    if (existingUnit.status === 'reserved' && existingUnit.allotted_to_application_id && emdAmountPaise !== null) {
+    if (existingUnit.status === 'reserved' && existingUnit.allotted_to_application_id && resolvedEmdAmountPaise !== null) {
       await query(
         `UPDATE payments
          SET amount_paise = ?
          WHERE application_id = ? AND purpose = 'pay_now' AND status NOT IN ('success', 'paid')`,
-        [emdAmountPaise, existingUnit.allotted_to_application_id]
+        [resolvedEmdAmountPaise, existingUnit.allotted_to_application_id]
       )
     }
 
@@ -281,10 +281,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         emdAmountPaise: existingUnit.emd_amount_paise,
         status: existingUnit.status
       },
-      newValue: { stallNumber, shopType, categoryName, direction, emdAmountPaise, status: nextStatus }
+      newValue: { stallNumber, shopType, categoryName, direction, emdAmountPaise: resolvedEmdAmountPaise, status: nextStatus }
     })
 
-    return NextResponse.json({ success: true })
+    return NextResponse.json({ success: true, emdAmountPaise: resolvedEmdAmountPaise })
   } catch (error) {
     logServerError('api.admin.inventory.update', error)
 

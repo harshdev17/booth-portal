@@ -1849,7 +1849,12 @@ const InventoryTable = ({
                   shopType: editForm.shopType as 'single' | 'double',
                   categoryName: finalEditCategory,
                   direction: editForm.direction.trim() || null,
-                  emdAmountPaise: editForm.emdAmount.trim() ? Math.round(Number(editForm.emdAmount) * 100) : null,
+                  emdAmountPaise:
+                    typeof body.emdAmountPaise === 'number'
+                      ? body.emdAmountPaise
+                      : editForm.emdAmount.trim()
+                        ? Math.round(Number(editForm.emdAmount) * 100)
+                        : null,
                   paymentAmountPaise: null,
                   status: editForm.status
                 }
