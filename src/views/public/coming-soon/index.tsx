@@ -8,13 +8,16 @@ import { useContactSettings } from '@/context/ContactSettingsContext'
 import { useLanguage } from '@/context/LanguageContext'
 
 /**
- * Shown to every visitor instead of the public site while
- * COMING_SOON_MODE is on (src/proxy.ts redirects every non-admin,
- * non-API route here) — a standalone page, not wrapped in
- * PublicHeader/PublicFooter, since their nav links would just bounce
- * back to this same page. Still rendered inside (public)/layout.tsx, so
- * language + contact-settings context, the language-preference modal,
- * and the floating call/WhatsApp buttons all work normally here.
+ * Shown to every visitor instead of the public site, in two cases: (1)
+ * COMING_SOON_MODE is on (src/proxy.ts redirects every non-admin, non-API
+ * route here, no exceptions), or (2) Public Site Maintenance Mode is on
+ * (src/app/(public)/layout.tsx redirects here, admin/police unaffected —
+ * see src/lib/settings/site-mode.ts). A standalone page, not wrapped in
+ * PublicHeader/PublicFooter, since their nav links would just bounce back
+ * to this same page — lives at src/app/coming-soon (deliberately OUTSIDE
+ * the (public) route group, so case 2's redirect can't loop into itself),
+ * with its own minimal layout providing just the language + contact-
+ * settings context this page actually uses.
  */
 const ComingSoonView = () => {
   const { lang, setLang } = useLanguage()

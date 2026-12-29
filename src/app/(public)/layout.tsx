@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { Inter, Noto_Sans_Devanagari } from 'next/font/google'
+import { redirect } from 'next/navigation'
 
 import CorrigendumNoticeModal from '@/components/public/CorrigendumNoticeModal'
 import FloatingChatbot from '@/components/public/FloatingChatbot'
@@ -13,6 +14,7 @@ import { getCorrigendumNoticeData } from '@/lib/homepage/corrigendum-notice'
 import { getSiteNoticeBanners } from '@/lib/homepage/site-notice-banners'
 import { getAuctionPaymentSettings } from '@/lib/settings/auction-payment'
 import { getContactSettings } from '@/lib/settings/contact-settings'
+import { getSiteModeSettings } from '@/lib/settings/site-mode'
 import { cn } from '@/lib/utils'
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-public-inter' })
@@ -26,12 +28,24 @@ const notoSansDevanagari = Noto_Sans_Devanagari({ subsets: ['devanagari'], varia
  * .ai/landing-page-design/index.html) — see src/components/public/*.
  */
 const PublicLayout = async ({ children }: { children: ReactNode }) => {
-  const [contactSettings, corrigendumNotice, noticeBanners, auctionPaymentSettings] = await Promise.all([
+  const [contactSettings, corrigendumNotice, noticeBanners, auctionPaymentSettings, siteMode] = await Promise.all([
     getContactSettings(),
     getCorrigendumNoticeData(),
     getSiteNoticeBanners(),
-    getAuctionPaymentSettings()
+    getAuctionPaymentSettings(),
+    getSiteModeSettings()
   ])
+
+  // Public Site Maintenance Mode (admin-toggled, src/lib/settings/site-mode.ts)
+  // — scoped to ONLY this (public) route group, unlike COMING_SOON_MODE in
+  // src/proxy.ts which blocks everything including /admin with no
+  // exceptions. /admin and /police have their own separate layout trees, so
+  // they're never reached by this redirect at all. /coming-soon itself
+  // lives outside this route group specifically so this check can never
+  // redirect it to itself.
+  if (siteMode.comingSoonEnabled) {
+    redirect('/coming-soon')
+  }
 
   return (
     <ContactSettingsProvider settings={contactSettings}>

@@ -5,6 +5,8 @@ import { AlertTriangleIcon, CheckCircle2Icon, XCircleIcon } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent } from '@/components/ui/card'
 import { requirePermission } from '@/lib/rbac/authorize'
+import { getSiteModeSettings } from '@/lib/settings/site-mode'
+import SiteModeSettingsClient from '@/views/admin/settings/SiteModeSettingsClient'
 
 export const metadata: Metadata = {
   title: 'Coming Soon Mode — IGM Admin Portal'
@@ -24,11 +26,21 @@ const ComingSoonSettingsPage = async () => {
   await requirePermission('config:manage')
 
   const isActive = process.env.COMING_SOON_MODE === 'true'
+  const siteMode = await getSiteModeSettings()
 
   return (
     <div className='flex flex-col gap-6'>
       <div>
         <h1 className='text-2xl font-bold tracking-tight text-[#0c2847]'>Coming Soon Mode</h1>
+      </div>
+
+      <div>
+        <h2 className='mb-2 text-base font-bold text-[#0c2847]'>Public Site Maintenance Mode (admin-controlled)</h2>
+        <SiteModeSettingsClient enabled={siteMode.comingSoonEnabled} />
+      </div>
+
+      <div>
+        <h2 className='mb-2 text-base font-bold text-[#0c2847]'>Full Deployment Lockdown (environment variable only)</h2>
         <p className='text-sm text-muted-foreground'>
           When on, every single route on this deployment is blocked and redirected to a &quot;Coming Soon&quot; page —
           with no exceptions, not even /admin or /api. There is no in-app preview bypass. Use this for a deployment
