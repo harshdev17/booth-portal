@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import ComingSoonView from '@/views/public/coming-soon'
 
 export const metadata: Metadata = {
-  title: 'Coming Soon | International Geeta Jayanti Mahotsav 2026'
+  title: 'Coming Soon | International Geeta Jayanti Mahotsav 2027'
 }
 
 // Forced dynamic — see src/app/(public)/allotment-letter/page.tsx for why a

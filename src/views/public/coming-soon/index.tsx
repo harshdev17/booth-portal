@@ -57,15 +57,15 @@ const ComingSoonView = () => {
         {lang === 'hi' ? 'कुरुक्षेत्र विकास बोर्ड' : 'Kurukshetra Development Board'}
       </p>
       <h1 className='mb-4 text-3xl font-extrabold text-[var(--kdb-primary)] sm:text-4xl'>
-        {lang === 'hi' ? 'अंतर्राष्ट्रीय गीता जयंती महोत्सव 2026' : 'International Gita Jayanti Mahotsav 2026'}
+        {lang === 'hi' ? 'अंतर्राष्ट्रीय गीता जयंती महोत्सव 2027' : 'International Gita Jayanti Mahotsav 2027'}
       </h1>
 
       <h2 className='mb-4 text-2xl font-black text-[#c88718] sm:text-3xl'>{lang === 'hi' ? 'जल्द आ रहा है' : 'Coming Soon'}</h2>
 
       <p className='max-w-xl text-sm leading-relaxed text-[var(--kdb-muted)] sm:text-base'>
         {lang === 'hi'
-          ? 'बूथ/स्टॉल आवेदन पोर्टल अभी तैयार किया जा रहा है और शीघ्र ही उपलब्ध होगा। कृपया कुछ समय बाद पुनः देखें।'
-          : 'The booth/stall application portal is being prepared and will be available shortly. Please check back soon.'}
+          ? 'बूथ/स्टॉल आवेदन पोर्टल अब 2027 में उपलब्ध होगा। कृपया उस समय पुनः देखें।'
+          : 'The booth/stall application portal will now be available in 2027. Please check back then.'}
       </p>
 
       {(phone || email) && (
