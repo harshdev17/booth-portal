@@ -3,10 +3,18 @@ import { z } from 'zod'
 
 import { logAudit } from '@/lib/audit/log'
 import { requirePermission } from '@/lib/rbac/authorize'
-import { setComingSoonEnabled } from '@/lib/settings/site-mode'
+import { setComingSoonEnabled, setMaintenanceMessage } from '@/lib/settings/site-mode'
 import { logServerError } from '@/lib/security/error-log'
 
-const schema = z.object({ comingSoonEnabled: z.boolean() })
+// Each field independently optional — the toggle (immediate save, no
+// separate button) and the message textarea (its own explicit "Save"
+// button on the settings page) can each PATCH without sending the other.
+const schema = z
+  .object({
+    comingSoonEnabled: z.boolean(),
+    maintenanceMessage: z.string().trim().max(4000).nullable()
+  })
+  .partial()
 
 export async function PATCH(request: Request) {
   try {
@@ -14,7 +22,13 @@ export async function PATCH(request: Request) {
 
     const body = schema.parse(await request.json())
 
-    await setComingSoonEnabled(body.comingSoonEnabled, session.userId)
+    if (body.comingSoonEnabled !== undefined) {
+      await setComingSoonEnabled(body.comingSoonEnabled, session.userId)
+    }
+
+    if (body.maintenanceMessage !== undefined) {
+      await setMaintenanceMessage(body.maintenanceMessage, session.userId)
+    }
 
     await logAudit({
       actorUserId: session.userId,
@@ -23,7 +37,7 @@ export async function PATCH(request: Request) {
       module: 'settings',
       entityType: 'site_mode_settings',
       entityId: '1',
-      newValue: { comingSoonEnabled: body.comingSoonEnabled }
+      newValue: body
     })
 
     return NextResponse.json({ success: true })
