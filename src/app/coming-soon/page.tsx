@@ -1,10 +1,9 @@
 import type { Metadata } from 'next'
 
-import { getSiteModeSettings } from '@/lib/settings/site-mode'
 import ComingSoonView from '@/views/public/coming-soon'
 
 export const metadata: Metadata = {
-  title: 'International Geeta Jayanti Mahotsav 2027'
+  title: 'International Geeta Jayanti Mahotsav'
 }
 
 // Forced dynamic — see src/app/(public)/allotment-letter/page.tsx for why a
@@ -12,10 +11,6 @@ export const metadata: Metadata = {
 // page (it gets stuck on load with every inline script silently blocked).
 export const dynamic = 'force-dynamic'
 
-const ComingSoonPage = async () => {
-  const siteMode = await getSiteModeSettings()
-
-  return <ComingSoonView message={siteMode.maintenanceMessage} />
-}
+const ComingSoonPage = () => <ComingSoonView />
 
 export default ComingSoonPage

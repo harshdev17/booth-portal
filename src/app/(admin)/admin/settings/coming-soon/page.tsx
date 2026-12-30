@@ -36,7 +36,7 @@ const ComingSoonSettingsPage = async () => {
 
       <div>
         <h2 className='mb-2 text-base font-bold text-[#0c2847]'>Public Site Maintenance Mode (admin-controlled)</h2>
-        <SiteModeSettingsClient enabled={siteMode.comingSoonEnabled} message={siteMode.maintenanceMessage} />
+        <SiteModeSettingsClient enabled={siteMode.comingSoonEnabled} />
       </div>
 
       <div>
